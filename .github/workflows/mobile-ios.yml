@@ -23,7 +23,7 @@ jobs:
         with:
           flutter-version: "3.27.0"
           channel: "stable"
-      - run: flutter create --platforms=ios .
+      - run: flutter create --platforms=android,ios .
       - name: Set minimum iOS deployment target to 15.5
         run: |
           sed -i '' "s/IPHONEOS_DEPLOYMENT_TARGET = [0-9.]*;/IPHONEOS_DEPLOYMENT_TARGET = 15.5;/g" ios/Runner.xcodeproj/project.pbxproj

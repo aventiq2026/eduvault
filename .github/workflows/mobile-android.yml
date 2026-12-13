@@ -32,7 +32,7 @@ jobs:
         with:
           flutter-version: "3.27.0"
           channel: "stable"
-      - run: flutter create --platforms=android .
+      - run: flutter create --platforms=android,ios .
       - name: Upgrade Android Gradle Plugin, Gradle wrapper, and Kotlin
         run: |
           sed -i 's/id "com.android.application" version "[^"]*"/id "com.android.application" version "8.7.0"/' android/settings.gradle

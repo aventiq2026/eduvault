@@ -12,11 +12,39 @@ final secureStorageProvider = Provider<FlutterSecureStorage>(
   (ref) => const FlutterSecureStorage(),
 );
 
+final currentUserProvider = StateProvider<Map<String, dynamic>?>((ref) => null);
+
+String extractApiError(Object error, [String fallback = 'Request failed. Please try again.']) {
+  if (error is DioException) {
+    final data = error.response?.data;
+    if (data is Map && data['detail'] != null) {
+      return data['detail'].toString();
+    }
+    if (error.type == DioExceptionType.connectionTimeout ||
+        error.type == DioExceptionType.connectionError) {
+      return 'Unable to reach EDUVAULT server. Check your connection.';
+    }
+  }
+  return fallback;
+}
+
 class EncryptedOfflineCache {
   final FlutterSecureStorage _storage;
   const EncryptedOfflineCache(this._storage);
 
   static const _profilesKey = 'eduvault_cached_student_profiles';
+  static const _userKey = 'eduvault_cached_user';
+  static const _offlineTranscriptsKey = 'eduvault_offline_transcripts';
+
+  Future<void> saveUser(Map<String, dynamic> user) async {
+    await _storage.write(key: _userKey, value: jsonEncode(user));
+  }
+
+  Future<Map<String, dynamic>?> readUser() async {
+    final raw = await _storage.read(key: _userKey);
+    if (raw == null || raw.isEmpty) return null;
+    return jsonDecode(raw) as Map<String, dynamic>;
+  }
 
   Future<void> saveProfiles(List<dynamic> profiles) async {
     await _storage.write(key: _profilesKey, value: jsonEncode(profiles));
@@ -26,6 +54,19 @@ class EncryptedOfflineCache {
     final raw = await _storage.read(key: _profilesKey);
     if (raw == null || raw.isEmpty) return [];
     return jsonDecode(raw) as List<dynamic>;
+  }
+
+  Future<void> saveOfflineTranscriptMeta(Map<String, dynamic> meta) async {
+    final existing = await readOfflineTranscripts();
+    existing.removeWhere((e) => e['id'] == meta['id']);
+    existing.insert(0, meta);
+    await _storage.write(key: _offlineTranscriptsKey, value: jsonEncode(existing));
+  }
+
+  Future<List<Map<String, dynamic>>> readOfflineTranscripts() async {
+    final raw = await _storage.read(key: _offlineTranscriptsKey);
+    if (raw == null || raw.isEmpty) return [];
+    return (jsonDecode(raw) as List<dynamic>).cast<Map<String, dynamic>>();
   }
 
   Future<void> wipeAllOnLogout() async {
@@ -39,7 +80,13 @@ final offlineCacheProvider = Provider<EncryptedOfflineCache>(
 
 final dioProvider = Provider<Dio>((ref) {
   final storage = ref.read(secureStorageProvider);
-  final dio = Dio(BaseOptions(baseUrl: apiBaseUrl));
+  final dio = Dio(
+    BaseOptions(
+      baseUrl: apiBaseUrl,
+      connectTimeout: const Duration(seconds: 15),
+      receiveTimeout: const Duration(seconds: 25),
+    ),
+  );
 
   dio.interceptors.add(
     InterceptorsWrapper(

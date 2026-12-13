@@ -33,3 +33,38 @@ jobs:
       - run: npm ci
       - run: npm run build
       - run: node --test tests/web.test.mjs
+
+  mobile-android:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.27.0"
+          channel: "stable"
+      - run: flutter create --platforms=android .
+      - run: flutter pub get
+      - run: flutter test
+      - run: flutter build apk --release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: eduvault-android-apk
+          path: apps/mobile/build/app/outputs/flutter-apk/app-release.apk
+
+  mobile-ios:
+    runs-on: macos-latest
+    defaults:
+      run:
+        working-directory: apps/mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.27.0"
+          channel: "stable"
+      - run: flutter create --platforms=ios .
+      - run: flutter pub get
+      - run: flutter build ios --release --no-codesign

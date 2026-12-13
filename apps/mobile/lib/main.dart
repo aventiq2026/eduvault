@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'core/l10n/app_l10n.dart';
 import 'core/router/app_router.dart';
 import 'core/theme/app_theme.dart';
 
@@ -15,6 +16,7 @@ class EduVaultApp extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final themeMode = ref.watch(themeModeProvider);
     final router = ref.watch(appRouterProvider);
+    final localeCode = ref.watch(localeProvider);
 
     return MaterialApp.router(
       title: 'EDUVAULT',
@@ -23,6 +25,12 @@ class EduVaultApp extends ConsumerWidget {
       darkTheme: AppTheme.darkTheme,
       themeMode: themeMode,
       routerConfig: router,
+      builder: (context, child) {
+        return Directionality(
+          textDirection: localeTextDirection(localeCode),
+          child: child ?? const SizedBox.shrink(),
+        );
+      },
     );
   }
 }

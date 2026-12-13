@@ -5,7 +5,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 const String defaultApiBaseUrl = String.fromEnvironment(
   'EDUVAULT_API_URL',
-  defaultValue: 'http://10.0.2.2:8000/api/v1',
+  defaultValue: 'http://16.171.165.245:8000/api/v1',
 );
 
 final secureStorageProvider = Provider<FlutterSecureStorage>(

@@ -3,13 +3,46 @@ import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
-const String apiBaseUrl = String.fromEnvironment(
+const String defaultApiBaseUrl = String.fromEnvironment(
   'EDUVAULT_API_URL',
   defaultValue: 'http://10.0.2.2:8000/api/v1',
 );
 
 final secureStorageProvider = Provider<FlutterSecureStorage>(
   (ref) => const FlutterSecureStorage(),
+);
+
+class ApiBaseUrlNotifier extends StateNotifier<String> {
+  final Ref _ref;
+  static const _key = 'eduvault_server_url';
+
+  ApiBaseUrlNotifier(this._ref) : super(defaultApiBaseUrl) {
+    _load();
+  }
+
+  Future<void> _load() async {
+    final saved = await _ref.read(secureStorageProvider).read(key: _key);
+    if (saved != null && saved.trim().isNotEmpty) {
+      state = saved.trim();
+    }
+  }
+
+  Future<void> setUrl(String url) async {
+    var clean = url.trim();
+    while (clean.endsWith('/')) {
+      clean = clean.substring(0, clean.length - 1);
+    }
+    if (clean.isEmpty) clean = defaultApiBaseUrl;
+    if (!clean.endsWith('/api/v1')) {
+      clean = '$clean/api/v1';
+    }
+    state = clean;
+    await _ref.read(secureStorageProvider).write(key: _key, value: clean);
+  }
+}
+
+final apiBaseUrlProvider = StateNotifierProvider<ApiBaseUrlNotifier, String>(
+  (ref) => ApiBaseUrlNotifier(ref),
 );
 
 final currentUserProvider = StateProvider<Map<String, dynamic>?>((ref) => null);
@@ -22,7 +55,7 @@ String extractApiError(Object error, [String fallback = 'Request failed. Please 
     }
     if (error.type == DioExceptionType.connectionTimeout ||
         error.type == DioExceptionType.connectionError) {
-      return 'Unable to reach EDUVAULT server. Check your connection.';
+      return 'Unable to reach EDUVAULT server. Check your Server URL or connection.';
     }
   }
   return fallback;
@@ -70,7 +103,11 @@ class EncryptedOfflineCache {
   }
 
   Future<void> wipeAllOnLogout() async {
-    await _storage.deleteAll();
+    await _storage.delete(key: 'eduvault_access_token');
+    await _storage.delete(key: 'eduvault_refresh_token');
+    await _storage.delete(key: _profilesKey);
+    await _storage.delete(key: _userKey);
+    await _storage.delete(key: _offlineTranscriptsKey);
   }
 }
 
@@ -80,9 +117,10 @@ final offlineCacheProvider = Provider<EncryptedOfflineCache>(
 
 final dioProvider = Provider<Dio>((ref) {
   final storage = ref.read(secureStorageProvider);
+  final baseUrl = ref.watch(apiBaseUrlProvider);
   final dio = Dio(
     BaseOptions(
-      baseUrl: apiBaseUrl,
+      baseUrl: baseUrl,
       connectTimeout: const Duration(seconds: 15),
       receiveTimeout: const Duration(seconds: 25),
     ),
@@ -104,7 +142,7 @@ final dioProvider = Provider<Dio>((ref) {
           final refresh = await storage.read(key: 'eduvault_refresh_token');
           if (refresh != null && refresh.isNotEmpty) {
             try {
-              final r = await Dio(BaseOptions(baseUrl: apiBaseUrl)).post(
+              final r = await Dio(BaseOptions(baseUrl: baseUrl)).post(
                 '/auth/refresh',
                 data: {'refresh_token': refresh},
               );
@@ -116,7 +154,8 @@ final dioProvider = Provider<Dio>((ref) {
               final clone = await dio.fetch(err.requestOptions);
               return handler.resolve(clone);
             } catch (_) {
-              await storage.deleteAll();
+              await storage.delete(key: 'eduvault_access_token');
+              await storage.delete(key: 'eduvault_refresh_token');
             }
           }
         }

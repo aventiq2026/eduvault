@@ -10,6 +10,11 @@ on:
     paths:
       - "apps/mobile/**"
   workflow_dispatch:
+    inputs:
+      api_url:
+        description: "Optional backend API URL (e.g. https://dxxxx.cloudfront.net/api/v1)"
+        required: false
+        default: ""
 
 jobs:
   android-apk:
@@ -41,12 +46,19 @@ jobs:
           sed -i -E 's/ndkVersion *=? *flutter\.ndkVersion/ndkVersion = "27.0.12077973"/' "$GRADLE_FILE"
           sed -i -E 's/minSdk(Version)? *=? *flutter\.minSdkVersion/minSdk = 23/' "$GRADLE_FILE"
           find android/app/src/main -name "MainActivity.kt" -exec sed -i 's/FlutterActivity/FlutterFragmentActivity/g' {} \;
+          sed -i 's/<application/<application android:usesCleartextTraffic="true"/' android/app/src/main/AndroidManifest.xml
           echo "--- $GRADLE_FILE ---"
           grep -nE "compileSdk|ndkVersion|minSdk|targetSdk" "$GRADLE_FILE"
           find android/app/src/main -name "MainActivity.kt" -exec cat {} \;
       - run: flutter pub get
       - run: flutter test
-      - run: flutter build apk --release
+      - name: Build release APK
+        run: |
+          if [ -n "${{ github.event.inputs.api_url }}" ]; then
+            flutter build apk --release --dart-define=EDUVAULT_API_URL="${{ github.event.inputs.api_url }}"
+          else
+            flutter build apk --release
+          fi
       - uses: actions/upload-artifact@v4
         with:
           name: eduvault-android-apk

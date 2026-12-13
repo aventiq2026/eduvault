@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import '../../core/l10n/app_l10n.dart';
 import '../../core/network/api_client.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/widgets/server_url_dialog.dart';
 
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
@@ -76,6 +77,14 @@ class SettingsScreen extends ConsumerWidget {
                   subtitle: const Text('Plans, checkout, and payment history'),
                   trailing: const Icon(Icons.chevron_right),
                   onTap: () => context.push('/billing'),
+                ),
+                const Divider(height: 1),
+                ListTile(
+                  leading: const Icon(Icons.dns_outlined),
+                  title: const Text('Server Connection URL'),
+                  subtitle: Text(ref.watch(apiBaseUrlProvider)),
+                  trailing: const Icon(Icons.edit_outlined),
+                  onTap: () => showServerUrlDialog(context, ref),
                 ),
               ],
             ),

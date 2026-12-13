@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../core/network/api_client.dart';
+import '../../core/theme/app_theme.dart';
 import '../../core/widgets/brand_logo.dart';
+import '../../core/widgets/server_url_dialog.dart';
 
 class RegisterScreen extends ConsumerStatefulWidget {
   const RegisterScreen({super.key});
@@ -68,16 +70,24 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('Create EDUVAULT Account')),
+    final serverUrl = ref.watch(apiBaseUrlProvider);
+
+    return DarkTextureScaffold(
+      appBar: AppBar(title: const Text('Create Account')),
       body: SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(24),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const BrandLogo(size: 40, subtitle: 'Student & Guardian Access'),
-              const SizedBox(height: 20),
+              const GradientHeadline('Join EDUVAULT', fontSize: 30),
+              const SizedBox(height: 6),
+              Text(
+                'Create your student or guardian portal',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 14),
+              ),
+              const SizedBox(height: 22),
               SegmentedButton<String>(
                 segments: const [
                   ButtonSegment(value: 'student', icon: Icon(Icons.school), label: Text('Student')),
@@ -89,34 +99,44 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
               const SizedBox(height: 18),
               TextField(
                 controller: _nameCtrl,
-                decoration: const InputDecoration(labelText: 'Full Name', prefixIcon: Icon(Icons.badge_outlined)),
+                decoration: const InputDecoration(labelText: 'Full Name'),
               ),
               const SizedBox(height: 14),
               TextField(
                 controller: _emailCtrl,
                 keyboardType: TextInputType.emailAddress,
-                decoration: const InputDecoration(labelText: 'Email Address', prefixIcon: Icon(Icons.email_outlined)),
+                decoration: const InputDecoration(labelText: 'Email Address'),
               ),
               const SizedBox(height: 14),
               TextField(
                 controller: _phoneCtrl,
                 keyboardType: TextInputType.phone,
-                decoration: const InputDecoration(labelText: 'Phone Number (Optional)', prefixIcon: Icon(Icons.phone_outlined)),
+                decoration: const InputDecoration(labelText: 'Phone Number (Optional)'),
               ),
               const SizedBox(height: 14),
               TextField(
                 controller: _passCtrl,
                 obscureText: true,
-                decoration: const InputDecoration(labelText: 'Password (8+ characters)', prefixIcon: Icon(Icons.lock_outline)),
+                decoration: const InputDecoration(labelText: 'Password (8+ characters)'),
               ),
               if (_error != null) ...[
                 const SizedBox(height: 12),
-                Text(_error!, style: const TextStyle(color: Colors.red, fontSize: 13)),
+                Text(_error!, style: const TextStyle(color: Colors.redAccent, fontSize: 13)),
               ],
               const SizedBox(height: 20),
               FilledButton(
                 onPressed: _loading ? null : _register,
-                child: Text(_loading ? 'Creating account...' : 'Create Account'),
+                child: Text(_loading ? 'Creating account...' : 'Sign Up'),
+              ),
+              const SizedBox(height: 10),
+              TextButton.icon(
+                onPressed: () => showServerUrlDialog(context, ref),
+                icon: const Icon(Icons.dns_outlined, size: 16, color: AppTheme.cyanAccent),
+                label: Text(
+                  'Server: $serverUrl',
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 11.5, color: AppTheme.cyanAccent),
+                ),
               ),
             ],
           ),

@@ -15,7 +15,6 @@ class BrandLogo extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -23,13 +22,13 @@ class BrandLogo extends StatelessWidget {
           width: size,
           height: size,
           decoration: BoxDecoration(
-            color: isDark ? AppTheme.royalAccent : AppTheme.navyPrimary,
-            borderRadius: BorderRadius.circular(size * 0.25),
+            gradient: AppTheme.headlineGradient,
+            borderRadius: BorderRadius.circular(size * 0.28),
             boxShadow: [
               BoxShadow(
-                color: AppTheme.royalAccent.withValues(alpha: 0.25),
-                blurRadius: 10,
-                offset: const Offset(0, 3),
+                color: AppTheme.indigoPrimary.withValues(alpha: 0.35),
+                blurRadius: 12,
+                offset: const Offset(0, 4),
               ),
             ],
           ),
@@ -66,6 +65,70 @@ class BrandLogo extends StatelessWidget {
           ),
         ],
       ],
+    );
+  }
+}
+
+class GradientHeadline extends StatelessWidget {
+  final String text;
+  final double fontSize;
+
+  const GradientHeadline(this.text, {super.key, this.fontSize = 32});
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    if (!isDark) {
+      return Text(
+        text,
+        textAlign: TextAlign.center,
+        style: TextStyle(
+          fontSize: fontSize,
+          fontWeight: FontWeight.w800,
+          letterSpacing: -0.6,
+          color: AppTheme.navyPrimary,
+        ),
+      );
+    }
+    return ShaderMask(
+      shaderCallback: (bounds) => AppTheme.headlineGradient.createShader(
+        Rect.fromLTWH(0, 0, bounds.width, bounds.height),
+      ),
+      child: Text(
+        text,
+        textAlign: TextAlign.center,
+        style: TextStyle(
+          fontSize: fontSize,
+          fontWeight: FontWeight.w800,
+          letterSpacing: -0.6,
+          color: Colors.white,
+        ),
+      ),
+    );
+  }
+}
+
+class DarkTextureScaffold extends StatelessWidget {
+  final PreferredSizeWidget? appBar;
+  final Widget body;
+
+  const DarkTextureScaffold({
+    super.key,
+    this.appBar,
+    required this.body,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return Scaffold(
+      appBar: appBar,
+      body: Container(
+        decoration: isDark
+            ? const BoxDecoration(gradient: AppTheme.darkBgGradient)
+            : null,
+        child: body,
+      ),
     );
   }
 }

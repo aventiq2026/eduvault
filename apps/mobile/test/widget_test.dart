@@ -55,13 +55,13 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('EDUVAULT'), findsOneWidget);
+    expect(find.text('Welcome Back'), findsOneWidget);
     expect(find.text('Sign In'), findsOneWidget);
-    expect(find.text('Create Account'), findsOneWidget);
+    expect(find.text('Sign up'), findsOneWidget);
 
-    await container.read(themeModeProvider.notifier).setTheme(ThemeMode.dark);
+    await container.read(themeModeProvider.notifier).setTheme(ThemeMode.light);
     await tester.pump();
-    expect(container.read(themeModeProvider), ThemeMode.dark);
+    expect(container.read(themeModeProvider), ThemeMode.light);
 
     await container.read(localeProvider.notifier).setLocale('ar');
     await tester.pump();

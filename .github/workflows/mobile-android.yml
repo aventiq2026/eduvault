@@ -28,9 +28,11 @@ jobs:
           flutter-version: "3.27.0"
           channel: "stable"
       - run: flutter create --platforms=android .
-      - name: Upgrade Kotlin Gradle plugin to 2.1.0
+      - name: Upgrade Android Gradle Plugin, Gradle wrapper, and Kotlin
         run: |
+          sed -i 's/id "com.android.application" version "[^"]*"/id "com.android.application" version "8.7.0"/' android/settings.gradle
           sed -i 's/id "org.jetbrains.kotlin.android" version "[^"]*"/id "org.jetbrains.kotlin.android" version "2.1.0"/' android/settings.gradle
+          sed -i 's/gradle-[0-9.]*-all.zip/gradle-8.9-all.zip/' android/gradle/wrapper/gradle-wrapper.properties
       - run: flutter pub get
       - run: flutter test
       - run: flutter build apk --release

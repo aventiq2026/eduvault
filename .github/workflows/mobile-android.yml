@@ -47,10 +47,12 @@ jobs:
           sed -i -E 's/minSdk(Version)? *=? *flutter\.minSdkVersion/minSdk = 23/' "$GRADLE_FILE"
           find android/app/src/main -name "MainActivity.kt" -exec sed -i 's/FlutterActivity/FlutterFragmentActivity/g' {} \;
           sed -i 's/<application/<application android:usesCleartextTraffic="true"/' android/app/src/main/AndroidManifest.xml
+          sed -i 's/android:label="[^"]*"/android:label="EDUVAULT"/' android/app/src/main/AndroidManifest.xml
           echo "--- $GRADLE_FILE ---"
           grep -nE "compileSdk|ndkVersion|minSdk|targetSdk" "$GRADLE_FILE"
           find android/app/src/main -name "MainActivity.kt" -exec cat {} \;
       - run: flutter pub get
+      - run: dart run flutter_launcher_icons
       - run: flutter test
       - name: Build release APK
         run: |

@@ -34,6 +34,7 @@ jobs:
             printf "platform :ios, '15.5'\n%s\n" "$(cat ios/Podfile)" > ios/Podfile
           fi
       - run: flutter pub get
+      - run: dart run flutter_launcher_icons
       - run: flutter build ios --release --no-codesign
       - uses: actions/upload-artifact@v4
         with:

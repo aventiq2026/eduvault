@@ -154,8 +154,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const Center(child: BrandLogo(size: 46, showWordmark: false)),
-                  const SizedBox(height: 18),
                   const GradientHeadline('Welcome Back', fontSize: 34),
                   const SizedBox(height: 6),
                   Text(

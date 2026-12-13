@@ -195,8 +195,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     label: const Text('Unlock with Biometrics'),
                   ),
                   const SizedBox(height: 12),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
+                  Wrap(
+                    alignment: WrapAlignment.center,
+                    crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
                       const Text("Don't have an account?"),
                       TextButton(

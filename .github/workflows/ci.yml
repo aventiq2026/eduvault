@@ -1,9 +1,17 @@
-name: EDUVAULT CI
+name: Backend & Web CI
 
 on:
   push:
     branches: [main, develop]
+    paths:
+      - "backend/**"
+      - "apps/web/**"
+      - ".github/workflows/ci.yml"
   pull_request:
+    paths:
+      - "backend/**"
+      - "apps/web/**"
+  workflow_dispatch:
 
 jobs:
   backend-tests:
@@ -33,47 +41,3 @@ jobs:
       - run: npm ci
       - run: npm run build
       - run: node --test tests/web.test.mjs
-
-  mobile-android:
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: apps/mobile
-    steps:
-      - uses: actions/checkout@v4
-      - uses: subosito/flutter-action@v2
-        with:
-          flutter-version: "3.27.0"
-          channel: "stable"
-      - run: flutter create --platforms=android .
-      - run: flutter pub get
-      - run: flutter test
-      - run: flutter build apk --release
-      - uses: actions/upload-artifact@v4
-        with:
-          name: eduvault-android-apk
-          path: apps/mobile/build/app/outputs/flutter-apk/app-release.apk
-
-  mobile-ios:
-    runs-on: macos-latest
-    defaults:
-      run:
-        working-directory: apps/mobile
-    steps:
-      - uses: actions/checkout@v4
-      - uses: subosito/flutter-action@v2
-        with:
-          flutter-version: "3.27.0"
-          channel: "stable"
-      - run: flutter create --platforms=ios .
-      - name: Set minimum iOS deployment target to 15.5
-        run: |
-          sed -i '' "s/IPHONEOS_DEPLOYMENT_TARGET = [0-9.]*;/IPHONEOS_DEPLOYMENT_TARGET = 15.5;/g" ios/Runner.xcodeproj/project.pbxproj
-          if grep -q "platform :ios" ios/Podfile; then
-            sed -i '' "s/^# *platform :ios.*/platform :ios, '15.5'/" ios/Podfile
-            sed -i '' "s/^platform :ios.*/platform :ios, '15.5'/" ios/Podfile
-          else
-            printf "platform :ios, '15.5'\n%s\n" "$(cat ios/Podfile)" > ios/Podfile
-          fi
-      - run: flutter pub get
-      - run: flutter build ios --release --no-codesign

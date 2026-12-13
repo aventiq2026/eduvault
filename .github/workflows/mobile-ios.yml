@@ -1,0 +1,41 @@
+name: Mobile iOS Build
+
+on:
+  push:
+    branches: [main, develop]
+    paths:
+      - "apps/mobile/**"
+      - ".github/workflows/mobile-ios.yml"
+  pull_request:
+    paths:
+      - "apps/mobile/**"
+  workflow_dispatch:
+
+jobs:
+  ios-build:
+    runs-on: macos-latest
+    defaults:
+      run:
+        working-directory: apps/mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.27.0"
+          channel: "stable"
+      - run: flutter create --platforms=ios .
+      - name: Set minimum iOS deployment target to 15.5
+        run: |
+          sed -i '' "s/IPHONEOS_DEPLOYMENT_TARGET = [0-9.]*;/IPHONEOS_DEPLOYMENT_TARGET = 15.5;/g" ios/Runner.xcodeproj/project.pbxproj
+          if grep -q "platform :ios" ios/Podfile; then
+            sed -i '' "s/^# *platform :ios.*/platform :ios, '15.5'/" ios/Podfile
+            sed -i '' "s/^platform :ios.*/platform :ios, '15.5'/" ios/Podfile
+          else
+            printf "platform :ios, '15.5'\n%s\n" "$(cat ios/Podfile)" > ios/Podfile
+          fi
+      - run: flutter pub get
+      - run: flutter build ios --release --no-codesign
+      - uses: actions/upload-artifact@v4
+        with:
+          name: eduvault-ios-app
+          path: apps/mobile/build/ios/iphoneos/Runner.app

@@ -33,6 +33,17 @@ jobs:
           sed -i 's/id "com.android.application" version "[^"]*"/id "com.android.application" version "8.7.0"/' android/settings.gradle
           sed -i 's/id "org.jetbrains.kotlin.android" version "[^"]*"/id "org.jetbrains.kotlin.android" version "2.1.0"/' android/settings.gradle
           sed -i 's/gradle-[0-9.]*-all.zip/gradle-8.9-all.zip/' android/gradle/wrapper/gradle-wrapper.properties
+      - name: Set compileSdk 36, NDK 27, minSdk 23, and FlutterFragmentActivity
+        run: |
+          GRADLE_FILE=android/app/build.gradle
+          [ -f "$GRADLE_FILE" ] || GRADLE_FILE=android/app/build.gradle.kts
+          sed -i -E 's/compileSdk(Version)? *=? *flutter\.compileSdkVersion/compileSdk = 36/' "$GRADLE_FILE"
+          sed -i -E 's/ndkVersion *=? *flutter\.ndkVersion/ndkVersion = "27.0.12077973"/' "$GRADLE_FILE"
+          sed -i -E 's/minSdk(Version)? *=? *flutter\.minSdkVersion/minSdk = 23/' "$GRADLE_FILE"
+          find android/app/src/main -name "MainActivity.kt" -exec sed -i 's/FlutterActivity/FlutterFragmentActivity/g' {} \;
+          echo "--- $GRADLE_FILE ---"
+          grep -nE "compileSdk|ndkVersion|minSdk|targetSdk" "$GRADLE_FILE"
+          find android/app/src/main -name "MainActivity.kt" -exec cat {} \;
       - run: flutter pub get
       - run: flutter test
       - run: flutter build apk --release

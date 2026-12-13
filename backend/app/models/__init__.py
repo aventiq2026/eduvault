@@ -1,0 +1,55 @@
+from app.models.academic import AcademicResult, CourseRegistration, GuardianLink, ResultCorrection, Student
+from app.models.billing import Payment, Subscription, SubscriptionPlan
+from app.models.credential import Credential, Organization, ShareLink, TranscriptRequest, VerificationRequest
+from app.models.institution import (
+    AcademicPeriod,
+    AcademicSession,
+    Course,
+    Department,
+    Faculty,
+    GradingScheme,
+    Institution,
+    InstitutionSigningKey,
+    Programme,
+)
+from app.models.user import (
+    AuditLog,
+    InstitutionMembership,
+    Notification,
+    PlatformSetting,
+    RefreshToken,
+    SupportTicket,
+    User,
+)
+
+__all__ = [
+    "User",
+    "RefreshToken",
+    "InstitutionMembership",
+    "Notification",
+    "AuditLog",
+    "SupportTicket",
+    "PlatformSetting",
+    "Institution",
+    "InstitutionSigningKey",
+    "Faculty",
+    "Department",
+    "Programme",
+    "Course",
+    "AcademicSession",
+    "AcademicPeriod",
+    "GradingScheme",
+    "Student",
+    "GuardianLink",
+    "CourseRegistration",
+    "AcademicResult",
+    "ResultCorrection",
+    "TranscriptRequest",
+    "Credential",
+    "ShareLink",
+    "Organization",
+    "VerificationRequest",
+    "SubscriptionPlan",
+    "Subscription",
+    "Payment",
+]

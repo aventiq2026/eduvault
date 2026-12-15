@@ -5,6 +5,7 @@ import 'package:local_auth/local_auth.dart';
 import '../../core/network/api_client.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/brand_logo.dart';
+import '../../core/widgets/theme_toggle_button.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
   const LoginScreen({super.key});
@@ -112,7 +113,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   Widget build(BuildContext context) {
     return DarkTextureScaffold(
       body: SafeArea(
-        child: Center(
+        child: Stack(
+          children: [
+            Center(
           child: SingleChildScrollView(
             padding: const EdgeInsets.symmetric(horizontal: 26, vertical: 20),
             child: ConstrainedBox(
@@ -213,6 +216,13 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
               ),
             ),
           ),
+        ),
+            const Positioned(
+              top: 8,
+              right: 12,
+              child: ThemeToggleButton(),
+            ),
+          ],
         ),
       ),
     );

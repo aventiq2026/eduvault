@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/network/api_client.dart';
+import '../../core/widgets/theme_toggle_button.dart';
 
 class GuardianWardsScreen extends ConsumerStatefulWidget {
   const GuardianWardsScreen({super.key});
@@ -52,7 +53,10 @@ class _GuardianWardsScreenState extends ConsumerState<GuardianWardsScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Parent & Guardian Portal')),
+      appBar: AppBar(
+        title: const Text('Parent & Guardian Portal'),
+        actions: const [ThemeToggleButton()],
+      ),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [

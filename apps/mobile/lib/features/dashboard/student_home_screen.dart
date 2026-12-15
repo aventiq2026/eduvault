@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import '../../core/network/api_client.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/brand_logo.dart';
+import '../../core/widgets/theme_toggle_button.dart';
 
 final studentProfilesProvider = FutureProvider<List<dynamic>>((ref) async {
   final dio = ref.read(dioProvider);
@@ -43,6 +44,7 @@ class _StudentHomeScreenState extends ConsumerState<StudentHomeScreen> {
             icon: const Icon(Icons.credit_card_outlined),
             onPressed: () => context.push('/billing'),
           ),
+          const ThemeToggleButton(),
           IconButton(
             tooltip: 'Security & 2FA',
             icon: const Icon(Icons.shield_outlined),

@@ -20,6 +20,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
   final _passCtrl = TextEditingController();
   String _role = 'student';
   bool _loading = false;
+  bool _obscure = true;
   String? _error;
 
   @override
@@ -116,8 +117,14 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
               const SizedBox(height: 14),
               TextField(
                 controller: _passCtrl,
-                obscureText: true,
-                decoration: const InputDecoration(labelText: 'Password (8+ characters)'),
+                obscureText: _obscure,
+                decoration: InputDecoration(
+                  labelText: 'Password (8+ characters)',
+                  suffixIcon: IconButton(
+                    icon: Icon(_obscure ? Icons.visibility_off_outlined : Icons.visibility_outlined),
+                    onPressed: () => setState(() => _obscure = !_obscure),
+                  ),
+                ),
               ),
               if (_error != null) ...[
                 const SizedBox(height: 12),

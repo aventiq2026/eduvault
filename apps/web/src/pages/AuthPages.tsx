@@ -3,6 +3,7 @@ import { Building2, CheckCircle2, KeyRound, MailCheck, ShieldCheck } from 'lucid
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { z } from 'zod';
 import { Navbar } from '../components/Navbar';
+import { PasswordInput } from '../components/PasswordInput';
 import { SearchableSelect } from '../components/SearchableSelect';
 import { useAuth } from '../context/AuthContext';
 import { apiRequest } from '../lib/api';
@@ -82,7 +83,7 @@ export function LoginPage() {
                   Forgot password?
                 </Link>
               </div>
-              <input type="password" required value={password} onChange={(e) => setPassword(e.target.value)} className="input" placeholder="••••••••" />
+              <PasswordInput required value={password} onChange={(e) => setPassword(e.target.value)} placeholder="••••••••" />
             </div>
             <div>
               <label className="block text-xs font-semibold uppercase text-slate-500 mb-1">2FA Code (if enabled)</label>
@@ -203,7 +204,7 @@ export function RegisterPage() {
             </div>
             <div>
               <label className="block text-xs font-semibold uppercase text-slate-500 mb-1">Password (min 8 chars)</label>
-              <input type="password" required minLength={8} value={password} onChange={(e) => setPassword(e.target.value)} className="input" placeholder="Create a strong password" />
+              <PasswordInput required minLength={8} value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Create a strong password" />
             </div>
 
             {error && <p className="text-sm text-rose-600 dark:text-rose-400">{error}</p>}
@@ -317,7 +318,7 @@ export function ResetPasswordPage() {
           ) : (
             <form onSubmit={handleSubmit} className="space-y-4">
               <input required className="input font-mono text-xs" placeholder="Reset Token" value={token} onChange={(e) => setToken(e.target.value)} />
-              <input type="password" required minLength={8} className="input" placeholder="New strong password (min 8 chars)" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} />
+              <PasswordInput required minLength={8} placeholder="New strong password (min 8 chars)" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} />
               {error && <p className="text-xs text-rose-600">{error}</p>}
               <button type="submit" className="btn-primary w-full">Update Password</button>
             </form>

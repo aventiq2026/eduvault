@@ -16,6 +16,7 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
   final _newPassCtrl = TextEditingController();
   bool _codeSent = false;
   bool _loading = false;
+  bool _obscure = true;
   String? _status;
 
   @override
@@ -95,8 +96,14 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
               const SizedBox(height: 14),
               TextField(
                 controller: _newPassCtrl,
-                obscureText: true,
-                decoration: const InputDecoration(labelText: 'New Password'),
+                obscureText: _obscure,
+                decoration: InputDecoration(
+                  labelText: 'New Password',
+                  suffixIcon: IconButton(
+                    icon: Icon(_obscure ? Icons.visibility_off_outlined : Icons.visibility_outlined),
+                    onPressed: () => setState(() => _obscure = !_obscure),
+                  ),
+                ),
               ),
             ],
             if (_status != null) ...[

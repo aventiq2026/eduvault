@@ -4,7 +4,6 @@ import 'package:go_router/go_router.dart';
 import '../../core/network/api_client.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/brand_logo.dart';
-import '../../core/widgets/server_url_dialog.dart';
 
 class RegisterScreen extends ConsumerStatefulWidget {
   const RegisterScreen({super.key});
@@ -71,8 +70,6 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final serverUrl = ref.watch(apiBaseUrlProvider);
-
     return DarkTextureScaffold(
       appBar: AppBar(title: const Text('Create Account')),
       body: SafeArea(
@@ -134,16 +131,6 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
               FilledButton(
                 onPressed: _loading ? null : _register,
                 child: Text(_loading ? 'Creating account...' : 'Sign Up'),
-              ),
-              const SizedBox(height: 10),
-              TextButton.icon(
-                onPressed: () => showServerUrlDialog(context, ref),
-                icon: const Icon(Icons.dns_outlined, size: 16, color: AppTheme.cyanAccent),
-                label: Text(
-                  'Server: $serverUrl',
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 11.5, color: AppTheme.cyanAccent),
-                ),
               ),
             ],
           ),

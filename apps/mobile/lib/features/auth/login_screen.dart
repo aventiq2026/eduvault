@@ -5,7 +5,6 @@ import 'package:local_auth/local_auth.dart';
 import '../../core/network/api_client.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/brand_logo.dart';
-import '../../core/widgets/server_url_dialog.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
   const LoginScreen({super.key});
@@ -22,30 +21,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   bool _loading = false;
   bool _needsMfa = false;
   bool _obscure = true;
-  bool _rememberMe = true;
   String? _error;
-
-  static const _savedEmailKey = 'eduvault_remember_email';
-  static const _savedPassKey = 'eduvault_remember_pass';
-
-  @override
-  void initState() {
-    super.initState();
-    _loadRemembered();
-  }
-
-  Future<void> _loadRemembered() async {
-    final storage = ref.read(secureStorageProvider);
-    final email = await storage.read(key: _savedEmailKey);
-    final pass = await storage.read(key: _savedPassKey);
-    if (mounted && (email != null || pass != null)) {
-      setState(() {
-        _emailCtrl.text = email ?? '';
-        _passCtrl.text = pass ?? '';
-        _rememberMe = true;
-      });
-    }
-  }
 
   @override
   void dispose() {
@@ -78,14 +54,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       final res = await dio.post('/auth/login', data: payload);
       await storage.write(key: 'eduvault_access_token', value: res.data['access_token']);
       await storage.write(key: 'eduvault_refresh_token', value: res.data['refresh_token']);
-
-      if (_rememberMe) {
-        await storage.write(key: _savedEmailKey, value: _emailCtrl.text.trim());
-        await storage.write(key: _savedPassKey, value: _passCtrl.text);
-      } else {
-        await storage.delete(key: _savedEmailKey);
-        await storage.delete(key: _savedPassKey);
-      }
 
       final user = res.data['user'] as Map<String, dynamic>?;
       if (user != null) {
@@ -142,8 +110,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final serverUrl = ref.watch(apiBaseUrlProvider);
-
     return DarkTextureScaffold(
       body: SafeArea(
         child: Center(
@@ -195,21 +161,13 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       ),
                     ),
                   ],
-                  const SizedBox(height: 10),
-                  Row(
-                    children: [
-                      Checkbox(
-                        value: _rememberMe,
-                        onChanged: (v) => setState(() => _rememberMe = v ?? false),
-                      ),
-                      const Expanded(
-                        child: Text('Remember Email & Password', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w500)),
-                      ),
-                      TextButton(
-                        onPressed: () => context.push('/forgot-password'),
-                        child: const Text('Forgot?', style: TextStyle(color: AppTheme.cyanAccent, fontSize: 13)),
-                      ),
-                    ],
+                  const SizedBox(height: 6),
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: TextButton(
+                      onPressed: () => context.push('/forgot-password'),
+                      child: const Text('Forgot?', style: TextStyle(color: AppTheme.cyanAccent, fontSize: 13)),
+                    ),
                   ),
                   if (_error != null) ...[
                     const SizedBox(height: 8),
@@ -250,21 +208,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                         ),
                       ),
                     ],
-                  ),
-                  const SizedBox(height: 18),
-                  TextButton.icon(
-                    onPressed: () => context.push('/verify'),
-                    icon: const Icon(Icons.qr_code_scanner, size: 18),
-                    label: const Text('Scan & Verify Academic Credential'),
-                  ),
-                  TextButton.icon(
-                    onPressed: () => showServerUrlDialog(context, ref),
-                    icon: const Icon(Icons.dns_outlined, size: 16, color: AppTheme.cyanAccent),
-                    label: Text(
-                      'Server: $serverUrl',
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontSize: 11.5, color: AppTheme.cyanAccent),
-                    ),
                   ),
                 ],
               ),

@@ -141,6 +141,34 @@ export function LoginPage() {
   );
 }
 
+const ROLE_OPTIONS = [
+  {
+    value: 'student',
+    label: 'Student / Graduate (Access & share your records)',
+    description: 'For students and alumni to view results, download official transcripts, and share verified links.',
+  },
+  {
+    value: 'parent',
+    label: 'Parent / Guardian / Sponsor (Monitor a ward)',
+    description: 'For parents or sponsors linked to a student to view authorized academic progress and results.',
+  },
+  {
+    value: 'institution_admin',
+    label: 'Educational Institution Admin (Issue & manage records)',
+    description: 'For schools, colleges, and universities onboarding their institution to publish results and issue credentials.',
+  },
+  {
+    value: 'employer',
+    label: 'Employer / Recruiter (Hire & verify candidates)',
+    description: 'For companies and HR teams verifying job applicants’ degrees, certificates, and transcripts.',
+  },
+  {
+    value: 'verifying_org',
+    label: 'Admissions & Verification Agency (Verify applicant records)',
+    description: 'For admissions offices, embassies, licensing boards, and evaluation agencies verifying transcripts submitted by applicants.',
+  },
+] as const;
+
 export function RegisterPage() {
   const { register } = useAuth();
   const navigate = useNavigate();
@@ -187,12 +215,15 @@ export function RegisterPage() {
             <div>
               <label className="block text-xs font-semibold uppercase text-slate-500 mb-1">Account Category</label>
               <select value={role} onChange={(e) => setRole(e.target.value)} className="input">
-                <option value="student">Student / Graduate</option>
-                <option value="parent">Parent / Guardian / Sponsor</option>
-                <option value="institution_admin">Educational Institution Administrator</option>
-                <option value="employer">Employer / Recruiter</option>
-                <option value="verifying_org">University / Verification Agency</option>
+                {ROLE_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
               </select>
+              <p className="mt-1.5 rounded-lg bg-slate-100 dark:bg-slate-800/70 px-3 py-2 text-xs text-slate-600 dark:text-slate-300">
+                {(ROLE_OPTIONS.find((opt) => opt.value === role) ?? ROLE_OPTIONS[0]).description}
+              </p>
             </div>
             <div>
               <label className="block text-xs font-semibold uppercase text-slate-500 mb-1">Full Name</label>

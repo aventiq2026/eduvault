@@ -32,10 +32,23 @@ class FacultyCreate(BaseModel):
     description: str | None = None
 
 
+class FacultyUpdate(BaseModel):
+    name: str | None = Field(default=None, min_length=2, max_length=200)
+    code: str | None = Field(default=None, min_length=1, max_length=30)
+    description: str | None = None
+
+
 class DepartmentCreate(BaseModel):
     faculty_id: str | None = None
     name: str = Field(min_length=2, max_length=200)
     code: str = Field(min_length=1, max_length=30)
+    description: str | None = None
+
+
+class DepartmentUpdate(BaseModel):
+    faculty_id: str | None = None
+    name: str | None = Field(default=None, min_length=2, max_length=200)
+    code: str | None = Field(default=None, min_length=1, max_length=30)
     description: str | None = None
 
 
@@ -46,6 +59,15 @@ class ProgrammeCreate(BaseModel):
     degree_type: str = "B.Sc."
     duration_years: int = Field(default=4, ge=1, le=10)
     min_credits_graduation: int = Field(default=120, ge=1)
+
+
+class ProgrammeUpdate(BaseModel):
+    department_id: str | None = None
+    name: str | None = Field(default=None, min_length=2, max_length=200)
+    code: str | None = Field(default=None, min_length=1, max_length=30)
+    degree_type: str | None = None
+    duration_years: int | None = Field(default=None, ge=1, le=10)
+    min_credits_graduation: int | None = Field(default=None, ge=1)
 
 
 class CourseCreate(BaseModel):
@@ -72,6 +94,11 @@ class SessionCreate(BaseModel):
     end_date: date | None = None
     is_current: bool = False
     periods: list[PeriodInput] | None = None
+
+
+class SessionUpdate(BaseModel):
+    name: str | None = Field(default=None, min_length=4, max_length=80)
+    is_current: bool | None = None
 
 
 class GradingSchemeCreate(BaseModel):
@@ -389,6 +416,28 @@ def delete_course(institution_id: str, course_id: str, user: User = Depends(get_
     return {"deleted": course_id}
 
 
+@router.patch("/faculties/{faculty_id}")
+def update_faculty(
+    institution_id: str,
+    faculty_id: str,
+    payload: FacultyUpdate,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    assert_institution_access(db, user, institution_id, allowed_roles=ADMIN_MANAGE_ROLES)
+    f = db.query(Faculty).filter(Faculty.id == faculty_id, Faculty.institution_id == institution_id).first()
+    if not f:
+        raise HTTPException(status_code=404, detail="Faculty not found.")
+    if payload.name is not None:
+        f.name = payload.name.strip()
+    if payload.code is not None:
+        f.code = payload.code.upper().strip()
+    if payload.description is not None:
+        f.description = payload.description
+    db.commit()
+    return {"id": f.id, "name": f.name, "code": f.code, "description": f.description}
+
+
 @router.delete("/faculties/{faculty_id}")
 def delete_faculty(institution_id: str, faculty_id: str, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     assert_institution_access(db, user, institution_id, allowed_roles=ADMIN_MANAGE_ROLES)
@@ -398,6 +447,30 @@ def delete_faculty(institution_id: str, faculty_id: str, user: User = Depends(ge
     db.delete(f)
     db.commit()
     return {"deleted": faculty_id}
+
+
+@router.patch("/departments/{dept_id}")
+def update_department(
+    institution_id: str,
+    dept_id: str,
+    payload: DepartmentUpdate,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    assert_institution_access(db, user, institution_id, allowed_roles=ADMIN_MANAGE_ROLES)
+    d = db.query(Department).filter(Department.id == dept_id, Department.institution_id == institution_id).first()
+    if not d:
+        raise HTTPException(status_code=404, detail="Department not found.")
+    if payload.faculty_id is not None:
+        d.faculty_id = payload.faculty_id or None
+    if payload.name is not None:
+        d.name = payload.name.strip()
+    if payload.code is not None:
+        d.code = payload.code.upper().strip()
+    if payload.description is not None:
+        d.description = payload.description
+    db.commit()
+    return {"id": d.id, "faculty_id": d.faculty_id, "name": d.name, "code": d.code, "description": d.description}
 
 
 @router.delete("/departments/{dept_id}")
@@ -411,6 +484,41 @@ def delete_department(institution_id: str, dept_id: str, user: User = Depends(ge
     return {"deleted": dept_id}
 
 
+@router.patch("/programmes/{prog_id}")
+def update_programme(
+    institution_id: str,
+    prog_id: str,
+    payload: ProgrammeUpdate,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    assert_institution_access(db, user, institution_id, allowed_roles=ADMIN_MANAGE_ROLES)
+    p = db.query(Programme).filter(Programme.id == prog_id, Programme.institution_id == institution_id).first()
+    if not p:
+        raise HTTPException(status_code=404, detail="Programme not found.")
+    if payload.department_id is not None:
+        p.department_id = payload.department_id or None
+    if payload.name is not None:
+        p.name = payload.name.strip()
+    if payload.code is not None:
+        p.code = payload.code.upper().strip()
+    if payload.degree_type is not None:
+        p.degree_type = payload.degree_type.strip()
+    if payload.duration_years is not None:
+        p.duration_years = payload.duration_years
+    if payload.min_credits_graduation is not None:
+        p.min_credits_graduation = payload.min_credits_graduation
+    db.commit()
+    return {
+        "id": p.id,
+        "department_id": p.department_id,
+        "name": p.name,
+        "code": p.code,
+        "degree_type": p.degree_type,
+        "duration_years": p.duration_years,
+    }
+
+
 @router.delete("/programmes/{prog_id}")
 def delete_programme(institution_id: str, prog_id: str, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     assert_institution_access(db, user, institution_id, allowed_roles=ADMIN_MANAGE_ROLES)
@@ -420,6 +528,39 @@ def delete_programme(institution_id: str, prog_id: str, user: User = Depends(get
     db.delete(p)
     db.commit()
     return {"deleted": prog_id}
+
+
+@router.patch("/sessions/{session_id}")
+def update_session(
+    institution_id: str,
+    session_id: str,
+    payload: SessionUpdate,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    assert_institution_access(db, user, institution_id, allowed_roles=ADMIN_MANAGE_ROLES)
+    s = db.query(AcademicSession).filter(AcademicSession.id == session_id, AcademicSession.institution_id == institution_id).first()
+    if not s:
+        raise HTTPException(status_code=404, detail="Academic session not found.")
+    if payload.name is not None:
+        s.name = payload.name.strip()
+    if payload.is_current is not None:
+        if payload.is_current:
+            db.query(AcademicSession).filter(AcademicSession.institution_id == institution_id).update({"is_current": False})
+        s.is_current = payload.is_current
+    db.commit()
+    return {"id": s.id, "name": s.name, "is_current": s.is_current}
+
+
+@router.delete("/sessions/{session_id}")
+def delete_session(institution_id: str, session_id: str, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    assert_institution_access(db, user, institution_id, allowed_roles=ADMIN_MANAGE_ROLES)
+    s = db.query(AcademicSession).filter(AcademicSession.id == session_id, AcademicSession.institution_id == institution_id).first()
+    if not s:
+        raise HTTPException(status_code=404, detail="Academic session not found.")
+    db.delete(s)
+    db.commit()
+    return {"deleted": session_id}
 
 
 @router.get("/hierarchy")

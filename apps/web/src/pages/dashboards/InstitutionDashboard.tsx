@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   BarChart3,
   BookOpen,
+  Check,
   CheckCircle,
   ClipboardList,
   CreditCard,
@@ -11,12 +12,15 @@ import {
   FolderTree,
   GraduationCap,
   KeyRound,
+  Pencil,
   Settings,
   ShieldCheck,
   Sliders,
+  Trash2,
   Upload,
   UserPlus,
   Users,
+  X,
 } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
@@ -171,6 +175,17 @@ export function InstitutionDashboard() {
     lecturer_user_id: '',
   });
   const [sessName, setSessName] = useState('2026/2027');
+  const [editingFac, setEditingFac] = useState<{ id: string; name: string; code: string } | null>(null);
+  const [editingDept, setEditingDept] = useState<{ id: string; faculty_id: string; name: string; code: string } | null>(null);
+  const [editingProg, setEditingProg] = useState<{
+    id: string;
+    department_id: string;
+    name: string;
+    code: string;
+    degree_type: string;
+    duration_years: string;
+  } | null>(null);
+  const [editingSess, setEditingSess] = useState<{ id: string; name: string } | null>(null);
 
   // Student registration & filtering states
   const [stuForm, setStuForm] = useState({
@@ -578,9 +593,80 @@ export function InstitutionDashboard() {
                 </form>
                 <ul className="divide-y divide-slate-200 dark:divide-slate-800 text-sm max-h-56 overflow-y-auto">
                   {faculties.map((f: any) => (
-                    <li key={f.id} className="py-2 flex justify-between items-center">
-                      <span className="font-medium">{f.name}</span>
-                      <span className="font-mono text-xs text-slate-500">{f.code}</span>
+                    <li key={f.id} className="py-2 flex justify-between items-center gap-2">
+                      {editingFac && editingFac.id === f.id ? (
+                        <div className="flex flex-1 items-center gap-2">
+                          <input
+                            className="input py-1 text-xs"
+                            value={editingFac.name}
+                            onChange={(e) => setEditingFac((prev) => (prev ? { ...prev, name: e.target.value } : null))}
+                          />
+                          <input
+                            className="input py-1 text-xs w-20 uppercase"
+                            value={editingFac.code}
+                            onChange={(e) => setEditingFac((prev) => (prev ? { ...prev, code: e.target.value } : null))}
+                          />
+                          <button
+                            type="button"
+                            title="Save"
+                            className="p-1.5 text-emerald-600 hover:bg-emerald-500/10 rounded"
+                            onClick={async () => {
+                              if (!editingFac) return;
+                              await apiRequest(`/institutions/${instId}/academic/faculties/${f.id}`, {
+                                method: 'PATCH',
+                                body: JSON.stringify({ name: editingFac.name, code: editingFac.code }),
+                              });
+                              setEditingFac(null);
+                              qc.invalidateQueries({ queryKey: ['faculties', instId] });
+                              qc.invalidateQueries({ queryKey: ['inst-hierarchy', instId] });
+                              notify(`${struct.division_singular} updated.`);
+                            }}
+                          >
+                            <Check className="h-4 w-4" />
+                          </button>
+                          <button
+                            type="button"
+                            title="Cancel"
+                            className="p-1.5 text-slate-400 hover:text-slate-600 rounded"
+                            onClick={() => setEditingFac(null)}
+                          >
+                            <X className="h-4 w-4" />
+                          </button>
+                        </div>
+                      ) : (
+                        <>
+                          <span className="font-medium truncate">{f.name}</span>
+                          <div className="flex items-center gap-2 shrink-0">
+                            <span className="font-mono text-xs text-slate-500">{f.code}</span>
+                            <button
+                              type="button"
+                              title={`Edit ${struct.division_singular}`}
+                              className="p-1 text-slate-400 hover:text-royal-600 rounded"
+                              onClick={() => setEditingFac({ id: f.id, name: f.name, code: f.code })}
+                            >
+                              <Pencil className="h-3.5 w-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              title={`Delete ${struct.division_singular}`}
+                              className="p-1 text-slate-400 hover:text-rose-600 rounded"
+                              onClick={async () => {
+                                if (!confirm(`Delete ${f.name} (${f.code})?`)) return;
+                                try {
+                                  await apiRequest(`/institutions/${instId}/academic/faculties/${f.id}`, { method: 'DELETE' });
+                                  qc.invalidateQueries({ queryKey: ['faculties', instId] });
+                                  qc.invalidateQueries({ queryKey: ['inst-hierarchy', instId] });
+                                  notify(`${struct.division_singular} deleted.`);
+                                } catch (err: any) {
+                                  notify(err.message);
+                                }
+                              }}
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                        </>
+                      )}
                     </li>
                   ))}
                 </ul>
@@ -633,13 +719,100 @@ export function InstitutionDashboard() {
                     const parentFac = faculties.find((f: any) => f.id === d.faculty_id);
                     return (
                       <li key={d.id} className="py-2 flex justify-between items-center gap-2">
-                        <div>
-                          <span className="font-medium">{d.name}</span>
-                          {parentFac && (
-                            <span className="ml-2 text-xs text-slate-400">({parentFac.code})</span>
-                          )}
-                        </div>
-                        <span className="font-mono text-xs text-slate-500">{d.code}</span>
+                        {editingDept && editingDept.id === d.id ? (
+                          <div className="flex flex-1 flex-wrap items-center gap-1.5">
+                            {struct.use_faculties && (
+                              <select
+                                className="input py-1 text-xs w-32"
+                                value={editingDept.faculty_id}
+                                onChange={(e) => setEditingDept((prev) => (prev ? { ...prev, faculty_id: e.target.value } : null))}
+                              >
+                                <option value="">No Parent</option>
+                                {faculties.map((f: any) => (
+                                  <option key={f.id} value={f.id}>{f.code}</option>
+                                ))}
+                              </select>
+                            )}
+                            <input
+                              className="input py-1 text-xs flex-1 min-w-[120px]"
+                              value={editingDept.name}
+                              onChange={(e) => setEditingDept((prev) => (prev ? { ...prev, name: e.target.value } : null))}
+                            />
+                            <input
+                              className="input py-1 text-xs w-20 uppercase"
+                              value={editingDept.code}
+                              onChange={(e) => setEditingDept((prev) => (prev ? { ...prev, code: e.target.value } : null))}
+                            />
+                            <button
+                              type="button"
+                              title="Save"
+                              className="p-1.5 text-emerald-600 hover:bg-emerald-500/10 rounded"
+                              onClick={async () => {
+                                if (!editingDept) return;
+                                await apiRequest(`/institutions/${instId}/academic/departments/${d.id}`, {
+                                  method: 'PATCH',
+                                  body: JSON.stringify({
+                                    faculty_id: editingDept.faculty_id || undefined,
+                                    name: editingDept.name,
+                                    code: editingDept.code,
+                                  }),
+                                });
+                                setEditingDept(null);
+                                qc.invalidateQueries({ queryKey: ['departments', instId] });
+                                qc.invalidateQueries({ queryKey: ['inst-hierarchy', instId] });
+                                notify(`${struct.subdivision_singular} updated.`);
+                              }}
+                            >
+                              <Check className="h-4 w-4" />
+                            </button>
+                            <button
+                              type="button"
+                              title="Cancel"
+                              className="p-1.5 text-slate-400 hover:text-slate-600 rounded"
+                              onClick={() => setEditingDept(null)}
+                            >
+                              <X className="h-4 w-4" />
+                            </button>
+                          </div>
+                        ) : (
+                          <>
+                            <div className="truncate">
+                              <span className="font-medium">{d.name}</span>
+                              {parentFac && (
+                                <span className="ml-2 text-xs text-slate-400">({parentFac.code})</span>
+                              )}
+                            </div>
+                            <div className="flex items-center gap-2 shrink-0">
+                              <span className="font-mono text-xs text-slate-500">{d.code}</span>
+                              <button
+                                type="button"
+                                title={`Edit ${struct.subdivision_singular}`}
+                                className="p-1 text-slate-400 hover:text-royal-600 rounded"
+                                onClick={() => setEditingDept({ id: d.id, faculty_id: d.faculty_id || '', name: d.name, code: d.code })}
+                              >
+                                <Pencil className="h-3.5 w-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                title={`Delete ${struct.subdivision_singular}`}
+                                className="p-1 text-slate-400 hover:text-rose-600 rounded"
+                                onClick={async () => {
+                                  if (!confirm(`Delete ${d.name} (${d.code})?`)) return;
+                                  try {
+                                    await apiRequest(`/institutions/${instId}/academic/departments/${d.id}`, { method: 'DELETE' });
+                                    qc.invalidateQueries({ queryKey: ['departments', instId] });
+                                    qc.invalidateQueries({ queryKey: ['inst-hierarchy', instId] });
+                                    notify(`${struct.subdivision_singular} deleted.`);
+                                  } catch (err: any) {
+                                    notify(err.message);
+                                  }
+                                }}
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
+                            </div>
+                          </>
+                        )}
                       </li>
                     );
                   })}
@@ -695,12 +868,121 @@ export function InstitutionDashboard() {
                   {programmes.map((p: any) => {
                     const parentDept = departments.find((d: any) => d.id === p.department_id);
                     return (
-                      <li key={p.id} className="py-2 flex justify-between items-center">
-                        <div>
-                          <span className="font-medium">{p.name}</span>
-                          {parentDept && <span className="ml-2 text-xs text-slate-400">({parentDept.code})</span>}
-                        </div>
-                        <span className="font-mono text-xs text-slate-500">{p.code}</span>
+                      <li key={p.id} className="py-2 flex justify-between items-center gap-2">
+                        {editingProg && editingProg.id === p.id ? (
+                          <div className="flex flex-1 flex-wrap items-center gap-1.5">
+                            <select
+                              className="input py-1 text-xs w-32"
+                              value={editingProg.department_id}
+                              onChange={(e) => setEditingProg((prev) => (prev ? { ...prev, department_id: e.target.value } : null))}
+                            >
+                              <option value="">No Dept</option>
+                              {departments.map((d: any) => (
+                                <option key={d.id} value={d.id}>{d.code}</option>
+                              ))}
+                            </select>
+                            <input
+                              className="input py-1 text-xs flex-1 min-w-[120px]"
+                              value={editingProg.name}
+                              onChange={(e) => setEditingProg((prev) => (prev ? { ...prev, name: e.target.value } : null))}
+                            />
+                            <input
+                              className="input py-1 text-xs w-20 uppercase"
+                              value={editingProg.code}
+                              onChange={(e) => setEditingProg((prev) => (prev ? { ...prev, code: e.target.value } : null))}
+                            />
+                            <input
+                              className="input py-1 text-xs w-16"
+                              value={editingProg.degree_type}
+                              onChange={(e) => setEditingProg((prev) => (prev ? { ...prev, degree_type: e.target.value } : null))}
+                            />
+                            <input
+                              type="number"
+                              min="1"
+                              max="10"
+                              className="input py-1 text-xs w-14"
+                              value={editingProg.duration_years}
+                              onChange={(e) => setEditingProg((prev) => (prev ? { ...prev, duration_years: e.target.value } : null))}
+                            />
+                            <button
+                              type="button"
+                              title="Save"
+                              className="p-1.5 text-emerald-600 hover:bg-emerald-500/10 rounded"
+                              onClick={async () => {
+                                if (!editingProg) return;
+                                await apiRequest(`/institutions/${instId}/academic/programmes/${p.id}`, {
+                                  method: 'PATCH',
+                                  body: JSON.stringify({
+                                    department_id: editingProg.department_id || undefined,
+                                    name: editingProg.name,
+                                    code: editingProg.code,
+                                    degree_type: editingProg.degree_type,
+                                    duration_years: Number(editingProg.duration_years),
+                                  }),
+                                });
+                                setEditingProg(null);
+                                qc.invalidateQueries({ queryKey: ['programmes', instId] });
+                                qc.invalidateQueries({ queryKey: ['inst-hierarchy', instId] });
+                                notify(`${struct.programme_singular} updated.`);
+                              }}
+                            >
+                              <Check className="h-4 w-4" />
+                            </button>
+                            <button
+                              type="button"
+                              title="Cancel"
+                              className="p-1.5 text-slate-400 hover:text-slate-600 rounded"
+                              onClick={() => setEditingProg(null)}
+                            >
+                              <X className="h-4 w-4" />
+                            </button>
+                          </div>
+                        ) : (
+                          <>
+                            <div className="truncate">
+                              <span className="font-medium">{p.name}</span>
+                              {parentDept && <span className="ml-2 text-xs text-slate-400">({parentDept.code})</span>}
+                            </div>
+                            <div className="flex items-center gap-2 shrink-0">
+                              <span className="font-mono text-xs text-slate-500">{p.code}</span>
+                              <button
+                                type="button"
+                                title={`Edit ${struct.programme_singular}`}
+                                className="p-1 text-slate-400 hover:text-royal-600 rounded"
+                                onClick={() =>
+                                  setEditingProg({
+                                    id: p.id,
+                                    department_id: p.department_id || '',
+                                    name: p.name,
+                                    code: p.code,
+                                    degree_type: p.degree_type || 'B.Sc.',
+                                    duration_years: String(p.duration_years || 4),
+                                  })
+                                }
+                              >
+                                <Pencil className="h-3.5 w-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                title={`Delete ${struct.programme_singular}`}
+                                className="p-1 text-slate-400 hover:text-rose-600 rounded"
+                                onClick={async () => {
+                                  if (!confirm(`Delete ${p.name} (${p.code})?`)) return;
+                                  try {
+                                    await apiRequest(`/institutions/${instId}/academic/programmes/${p.id}`, { method: 'DELETE' });
+                                    qc.invalidateQueries({ queryKey: ['programmes', instId] });
+                                    qc.invalidateQueries({ queryKey: ['inst-hierarchy', instId] });
+                                    notify(`${struct.programme_singular} deleted.`);
+                                  } catch (err: any) {
+                                    notify(err.message);
+                                  }
+                                }}
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
+                            </div>
+                          </>
+                        )}
                       </li>
                     );
                   })}
@@ -730,11 +1012,77 @@ export function InstitutionDashboard() {
               </form>
               <ul className="divide-y divide-slate-200 dark:divide-slate-800 text-sm">
                 {sessions.map((s: any) => (
-                  <li key={s.id} className="py-2">
-                    <span className="font-semibold">{s.name}</span>
-                    <span className="ml-2 text-xs text-slate-500">
-                      ({(s.periods || []).map((p: any) => p.name).join(', ')})
-                    </span>
+                  <li key={s.id} className="py-2 flex justify-between items-center gap-2">
+                    {editingSess && editingSess.id === s.id ? (
+                      <div className="flex flex-1 items-center gap-2">
+                        <input
+                          className="input py-1 text-xs"
+                          value={editingSess.name}
+                          onChange={(e) => setEditingSess((prev) => (prev ? { ...prev, name: e.target.value } : null))}
+                        />
+                        <button
+                          type="button"
+                          title="Save"
+                          className="p-1.5 text-emerald-600 hover:bg-emerald-500/10 rounded"
+                          onClick={async () => {
+                            if (!editingSess) return;
+                            await apiRequest(`/institutions/${instId}/academic/sessions/${s.id}`, {
+                              method: 'PATCH',
+                              body: JSON.stringify({ name: editingSess.name }),
+                            });
+                            setEditingSess(null);
+                            qc.invalidateQueries({ queryKey: ['sessions', instId] });
+                            notify('Academic session updated.');
+                          }}
+                        >
+                          <Check className="h-4 w-4" />
+                        </button>
+                        <button
+                          type="button"
+                          title="Cancel"
+                          className="p-1.5 text-slate-400 hover:text-slate-600 rounded"
+                          onClick={() => setEditingSess(null)}
+                        >
+                          <X className="h-4 w-4" />
+                        </button>
+                      </div>
+                    ) : (
+                      <>
+                        <div className="truncate">
+                          <span className="font-semibold">{s.name}</span>
+                          <span className="ml-2 text-xs text-slate-500">
+                            ({(s.periods || []).map((p: any) => p.name).join(', ')})
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <button
+                            type="button"
+                            title="Edit Session"
+                            className="p-1 text-slate-400 hover:text-royal-600 rounded"
+                            onClick={() => setEditingSess({ id: s.id, name: s.name })}
+                          >
+                            <Pencil className="h-3.5 w-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            title="Delete Session"
+                            className="p-1 text-slate-400 hover:text-rose-600 rounded"
+                            onClick={async () => {
+                              if (!confirm(`Delete session ${s.name}?`)) return;
+                              try {
+                                await apiRequest(`/institutions/${instId}/academic/sessions/${s.id}`, { method: 'DELETE' });
+                                qc.invalidateQueries({ queryKey: ['sessions', instId] });
+                                notify('Academic session deleted.');
+                              } catch (err: any) {
+                                notify(err.message);
+                              }
+                            }}
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      </>
+                    )}
                   </li>
                 ))}
               </ul>

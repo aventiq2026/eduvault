@@ -202,6 +202,10 @@ export function InstitutionDashboard() {
   const [stuFilterDept, setStuFilterDept] = useState('');
   const [stuFilterLevel, setStuFilterLevel] = useState('');
   const [importPreview, setImportPreview] = useState<any | null>(null);
+  const [showQuickProg, setShowQuickProg] = useState(false);
+  const [quickProgForm, setQuickProgForm] = useState({ name: '', code: '' });
+  const [showQuickLecturer, setShowQuickLecturer] = useState(false);
+  const [quickLecturerForm, setQuickLecturerForm] = useState({ full_name: '', email: '' });
 
   // Results workflow cascading collection & filter states
   const [entryScope, setEntryScope] = useState({ faculty_id: '', department_id: '', level: '' });
@@ -383,6 +387,66 @@ export function InstitutionDashboard() {
 
       {activeTab === 'overview' && (
         <div className="space-y-6">
+          {(departments.length === 0 || courses.length === 0 || sessions.length === 0 || students.length === 0) && (
+            <div className="card p-5 border-royal-500/30 bg-royal-500/5 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-sm font-bold text-slate-900 dark:text-white">
+                    Quick Setup Guide — Get {activeInst.name} Running in 4 Steps
+                  </h2>
+                  <p className="text-xs text-slate-500">
+                    Complete these steps in order. You can also add {struct.programme_plural.toLowerCase()} and lecturers inline as you go.
+                  </p>
+                </div>
+              </div>
+              <div className="grid gap-2 sm:grid-cols-4 text-xs">
+                {[
+                  {
+                    step: '1. Structure',
+                    done: departments.length > 0 && (!struct.use_programmes || programmes.length > 0),
+                    detail: `${faculties.length} ${struct.division_plural}, ${departments.length} ${struct.subdivision_plural}`,
+                    tab: 'academic',
+                  },
+                  {
+                    step: '2. Sessions & Courses',
+                    done: sessions.length > 0 && courses.length > 0,
+                    detail: `${sessions.length} Sessions, ${courses.length} ${struct.course_plural}`,
+                    tab: 'academic',
+                  },
+                  {
+                    step: '3. Students',
+                    done: students.length > 0,
+                    detail: `${students.length} Enrolled`,
+                    tab: 'students',
+                  },
+                  {
+                    step: '4. Results',
+                    done: results.length > 0,
+                    detail: `${results.length} Recorded`,
+                    tab: 'results',
+                  },
+                ].map((item) => (
+                  <button
+                    key={item.step}
+                    type="button"
+                    onClick={() => setActiveTab(item.tab)}
+                    className={`p-3 rounded-lg border text-left transition ${
+                      item.done
+                        ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                        : 'border-slate-200 dark:border-slate-700 bg-white/60 dark:bg-slate-900/50 hover:border-royal-500/50'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between font-bold">
+                      <span>{item.step}</span>
+                      {item.done && <CheckCircle className="h-3.5 w-3.5 text-emerald-500" />}
+                    </div>
+                    <p className="text-[11px] opacity-80 mt-0.5">{item.detail}</p>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             {[
               { label: 'Enrolled Students', val: analytics?.total_students ?? 0 },
@@ -1090,29 +1154,89 @@ export function InstitutionDashboard() {
 
             {/* 5. Courses / Subjects / Modules */}
             <div className="card p-6 space-y-4 lg:col-span-2">
-              <h2 className="font-bold text-slate-900 dark:text-white">
-                {struct.course_plural} ({courses.length})
-              </h2>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="font-bold text-slate-900 dark:text-white">
+                  {struct.course_plural} ({courses.length})
+                </h2>
+                {isInstAdmin && (
+                  <button
+                    type="button"
+                    onClick={() => setShowQuickLecturer((v) => !v)}
+                    className="btn-secondary text-xs py-1 px-2.5"
+                  >
+                    <UserPlus className="h-3.5 w-3.5" />
+                    {showQuickLecturer ? 'Close Add Lecturer' : '+ Quick Add Lecturer'}
+                  </button>
+                )}
+              </div>
+
+              {showQuickLecturer && (
+                <form
+                  className="p-3 rounded-lg border border-royal-500/30 bg-royal-500/5 grid sm:grid-cols-3 gap-2"
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    try {
+                      const res = await apiRequest(`/institutions/${instId}/staff`, {
+                        method: 'POST',
+                        body: JSON.stringify({
+                          full_name: quickLecturerForm.full_name,
+                          email: quickLecturerForm.email,
+                          role: 'lecturer',
+                        }),
+                      });
+                      await qc.invalidateQueries({ queryKey: ['staff', instId] });
+                      setCourseForm((prev) => ({ ...prev, lecturer_user_id: res.user_id }));
+                      setQuickLecturerForm({ full_name: '', email: '' });
+                      setShowQuickLecturer(false);
+                      notify(`Lecturer ${res.full_name} added and selected.${res.temporary_password ? ` Temp password: ${res.temporary_password}` : ''}`);
+                    } catch (err: any) {
+                      notify(err.message);
+                    }
+                  }}
+                >
+                  <input
+                    required
+                    placeholder="Lecturer Full Name"
+                    className="input text-xs"
+                    value={quickLecturerForm.full_name}
+                    onChange={(e) => setQuickLecturerForm({ ...quickLecturerForm, full_name: e.target.value })}
+                  />
+                  <input
+                    required
+                    type="email"
+                    placeholder="Lecturer Email"
+                    className="input text-xs"
+                    value={quickLecturerForm.email}
+                    onChange={(e) => setQuickLecturerForm({ ...quickLecturerForm, email: e.target.value })}
+                  />
+                  <button type="submit" className="btn-primary text-xs">Save & Select Lecturer</button>
+                </form>
+              )}
+
               <form
-                className="grid sm:grid-cols-6 gap-2"
+                className="grid sm:grid-cols-3 gap-2.5"
                 onSubmit={async (e) => {
                   e.preventDefault();
-                  await apiRequest(`/institutions/${instId}/academic/courses`, {
-                    method: 'POST',
-                    body: JSON.stringify({
-                      department_id: courseForm.department_id || departments[0]?.id,
-                      programme_id: courseForm.programme_id || undefined,
-                      code: courseForm.code,
-                      title: courseForm.title,
-                      credit_units: struct.use_credit_units ? Number(courseForm.credit_units) : 1.0,
-                      level: courseForm.level,
-                      lecturer_user_id: courseForm.lecturer_user_id || undefined,
-                    }),
-                  });
-                  setCourseForm({ ...courseForm, code: '', title: '' });
-                  qc.invalidateQueries({ queryKey: ['courses', instId] });
-                  qc.invalidateQueries({ queryKey: ['inst-hierarchy', instId] });
-                  notify(`${struct.course_singular} created.`);
+                  try {
+                    await apiRequest(`/institutions/${instId}/academic/courses`, {
+                      method: 'POST',
+                      body: JSON.stringify({
+                        department_id: courseForm.department_id || departments[0]?.id,
+                        programme_id: courseForm.programme_id || undefined,
+                        code: courseForm.code,
+                        title: courseForm.title,
+                        credit_units: struct.use_credit_units ? Number(courseForm.credit_units) : 1.0,
+                        level: courseForm.level,
+                        lecturer_user_id: courseForm.lecturer_user_id || undefined,
+                      }),
+                    });
+                    setCourseForm({ ...courseForm, code: '', title: '' });
+                    qc.invalidateQueries({ queryKey: ['courses', instId] });
+                    qc.invalidateQueries({ queryKey: ['inst-hierarchy', instId] });
+                    notify(`${struct.course_singular} created.`);
+                  } catch (err: any) {
+                    notify(err.message);
+                  }
                 }}
               >
                 <select
@@ -1120,12 +1244,12 @@ export function InstitutionDashboard() {
                   value={courseForm.department_id}
                   onChange={(e) => setCourseForm({ ...courseForm, department_id: e.target.value, programme_id: '' })}
                 >
-                  <option value="">{struct.subdivision_singular}</option>
+                  <option value="">{struct.subdivision_singular} (Default: {departments[0]?.code || 'None'})</option>
                   {departments.map((d: any) => (
                     <option key={d.id} value={d.id}>{d.code} — {d.name}</option>
                   ))}
                 </select>
-                <input required placeholder="Code (CSC301)" className="input uppercase text-xs" value={courseForm.code} onChange={(e) => setCourseForm({ ...courseForm, code: e.target.value })} />
+                <input required placeholder="Course Code (e.g. CSC 301)" className="input uppercase text-xs" value={courseForm.code} onChange={(e) => setCourseForm({ ...courseForm, code: e.target.value })} />
                 <input required placeholder={`${struct.course_singular} Title`} className="input text-xs" value={courseForm.title} onChange={(e) => setCourseForm({ ...courseForm, title: e.target.value })} />
                 <select className="input text-xs" value={courseForm.level} onChange={(e) => setCourseForm({ ...courseForm, level: e.target.value })}>
                   {struct.level_options.map((lvl) => (
@@ -1138,16 +1262,18 @@ export function InstitutionDashboard() {
                   onChange={(e) => setCourseForm({ ...courseForm, lecturer_user_id: e.target.value })}
                 >
                   <option value="">Assign Lecturer (Optional)</option>
-                  {staff
-                    .filter((st: any) => st.role === 'lecturer')
+                  {[...staff]
+                    .sort((a: any, b: any) => (a.role === 'lecturer' ? -1 : b.role === 'lecturer' ? 1 : 0))
                     .map((st: any) => (
-                      <option key={st.user_id} value={st.user_id}>{st.full_name}</option>
+                      <option key={st.user_id} value={st.user_id}>
+                        {st.full_name}{st.role !== 'lecturer' ? ` (${st.role.replace('_', ' ')})` : ''}
+                      </option>
                     ))}
                 </select>
                 {struct.use_credit_units ? (
                   <div className="flex gap-2">
-                    <input required type="number" step="0.5" placeholder="Units" className="input text-xs w-16" value={courseForm.credit_units} onChange={(e) => setCourseForm({ ...courseForm, credit_units: e.target.value })} />
-                    <button className="btn-primary text-xs flex-1">Add</button>
+                    <input required type="number" step="0.5" placeholder="Units" className="input text-xs w-20" value={courseForm.credit_units} onChange={(e) => setCourseForm({ ...courseForm, credit_units: e.target.value })} />
+                    <button className="btn-primary text-xs flex-1">Add {struct.course_singular}</button>
                   </div>
                 ) : (
                   <button className="btn-primary text-xs">Add {struct.course_singular}</button>
@@ -1180,19 +1306,26 @@ export function InstitutionDashboard() {
                               className="input text-xs py-1 w-48"
                               value={c.lecturer_user_id || ''}
                               onChange={async (e) => {
-                                await apiRequest(`/institutions/${instId}/academic/courses/${c.id}`, {
-                                  method: 'PATCH',
-                                  body: JSON.stringify({ lecturer_user_id: e.target.value || null }),
-                                });
-                                qc.invalidateQueries({ queryKey: ['courses', instId] });
-                                notify(`Updated lecturer assignment for ${c.code}.`);
+                                try {
+                                  await apiRequest(`/institutions/${instId}/academic/courses/${c.id}`, {
+                                    method: 'PATCH',
+                                    body: JSON.stringify({ lecturer_user_id: e.target.value || null }),
+                                  });
+                                  qc.invalidateQueries({ queryKey: ['courses', instId] });
+                                  qc.invalidateQueries({ queryKey: ['inst-hierarchy', instId] });
+                                  notify(`Updated lecturer assignment for ${c.code}.`);
+                                } catch (err: any) {
+                                  notify(err.message);
+                                }
                               }}
                             >
                               <option value="">Unassigned</option>
-                              {staff
-                                .filter((st: any) => st.role === 'lecturer')
+                              {[...staff]
+                                .sort((a: any, b: any) => (a.role === 'lecturer' ? -1 : b.role === 'lecturer' ? 1 : 0))
                                 .map((st: any) => (
-                                  <option key={st.user_id} value={st.user_id}>{st.full_name}</option>
+                                  <option key={st.user_id} value={st.user_id}>
+                                    {st.full_name}{st.role !== 'lecturer' ? ` (${st.role.replace('_', ' ')})` : ''}
+                                  </option>
                                 ))}
                             </select>
                           </td>
@@ -1211,30 +1344,96 @@ export function InstitutionDashboard() {
         <div className="space-y-6">
           <div className="grid gap-6 lg:grid-cols-2">
             <div className="card p-6 space-y-4">
-              <h2 className="font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                <UserPlus className="h-4 w-4 text-royal-600" /> Register Student into Administrative Structure
-              </h2>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                  <UserPlus className="h-4 w-4 text-royal-600" /> Register Student
+                </h2>
+                {struct.use_programmes && (
+                  <button
+                    type="button"
+                    onClick={() => setShowQuickProg((v) => !v)}
+                    className="btn-secondary text-xs py-1 px-2.5"
+                  >
+                    {showQuickProg ? 'Close' : `+ Quick Add ${struct.programme_singular}`}
+                  </button>
+                )}
+              </div>
+
+              {showQuickProg && struct.use_programmes && (
+                <form
+                  className="p-3 rounded-lg border border-royal-500/30 bg-royal-500/5 grid sm:grid-cols-3 gap-2"
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    try {
+                      const created = await apiRequest(`/institutions/${instId}/academic/programmes`, {
+                        method: 'POST',
+                        body: JSON.stringify({
+                          department_id: stuForm.department_id || departments[0]?.id || undefined,
+                          name: quickProgForm.name,
+                          code: quickProgForm.code,
+                          degree_type: 'B.Sc.',
+                          duration_years: 4,
+                          min_credits_graduation: 120,
+                        }),
+                      });
+                      await qc.invalidateQueries({ queryKey: ['programmes', instId] });
+                      await qc.invalidateQueries({ queryKey: ['inst-hierarchy', instId] });
+                      setStuForm((prev) => ({
+                        ...prev,
+                        department_id: prev.department_id || departments[0]?.id || '',
+                        programme_id: created.id,
+                      }));
+                      setQuickProgForm({ name: '', code: '' });
+                      setShowQuickProg(false);
+                      notify(`${struct.programme_singular} "${created.name}" created and selected.`);
+                    } catch (err: any) {
+                      notify(err.message);
+                    }
+                  }}
+                >
+                  <input
+                    required
+                    placeholder={`${struct.programme_singular} Name (e.g. B.Sc. Computer Science)`}
+                    className="input text-xs"
+                    value={quickProgForm.name}
+                    onChange={(e) => setQuickProgForm({ ...quickProgForm, name: e.target.value })}
+                  />
+                  <input
+                    required
+                    placeholder="Code (e.g. BSCS)"
+                    className="input text-xs uppercase"
+                    value={quickProgForm.code}
+                    onChange={(e) => setQuickProgForm({ ...quickProgForm, code: e.target.value })}
+                  />
+                  <button type="submit" className="btn-primary text-xs">Save & Select</button>
+                </form>
+              )}
+
               <form
                 className="grid sm:grid-cols-2 gap-3"
                 onSubmit={async (e) => {
                   e.preventDefault();
-                  await apiRequest(`/institutions/${instId}/students`, {
-                    method: 'POST',
-                    body: JSON.stringify({
-                      student_number: stuForm.student_number,
-                      full_name: stuForm.full_name,
-                      email: stuForm.email,
-                      faculty_id: stuForm.faculty_id || undefined,
-                      department_id: stuForm.department_id || undefined,
-                      programme_id: stuForm.programme_id || undefined,
-                      current_level: stuForm.current_level,
-                      admission_year: Number(stuForm.admission_year) || 2026,
-                    }),
-                  });
-                  setStuForm({ ...stuForm, student_number: '', full_name: '', email: '' });
-                  qc.invalidateQueries({ queryKey: ['students', instId] });
-                  qc.invalidateQueries({ queryKey: ['inst-hierarchy', instId] });
-                  notify('Student registered and placed in institutional hierarchy.');
+                  try {
+                    await apiRequest(`/institutions/${instId}/students`, {
+                      method: 'POST',
+                      body: JSON.stringify({
+                        student_number: stuForm.student_number,
+                        full_name: stuForm.full_name,
+                        email: stuForm.email,
+                        faculty_id: stuForm.faculty_id || undefined,
+                        department_id: stuForm.department_id || undefined,
+                        programme_id: stuForm.programme_id || undefined,
+                        current_level: stuForm.current_level,
+                        admission_year: Number(stuForm.admission_year) || 2026,
+                      }),
+                    });
+                    setStuForm({ ...stuForm, student_number: '', full_name: '', email: '' });
+                    qc.invalidateQueries({ queryKey: ['students', instId] });
+                    qc.invalidateQueries({ queryKey: ['inst-hierarchy', instId] });
+                    notify('Student registered and placed in institutional hierarchy.');
+                  } catch (err: any) {
+                    notify(err.message);
+                  }
                 }}
               >
                 <input required placeholder={struct.student_id_label} className="input text-xs" value={stuForm.student_number} onChange={(e) => setStuForm({ ...stuForm, student_number: e.target.value })} />
@@ -1244,7 +1443,7 @@ export function InstitutionDashboard() {
 
                 {struct.use_faculties && (
                   <select
-                    required={faculties.length > 0}
+                    required={faculties.length > 0 && !stuForm.department_id && !stuForm.programme_id}
                     className="input text-xs"
                     value={stuForm.faculty_id}
                     onChange={(e) => setStuForm({ ...stuForm, faculty_id: e.target.value, department_id: '', programme_id: '' })}
@@ -1258,10 +1457,19 @@ export function InstitutionDashboard() {
 
                 {struct.use_departments && (
                   <select
-                    required={departments.length > 0}
+                    required={departments.length > 0 && !stuForm.programme_id}
                     className="input text-xs"
                     value={stuForm.department_id}
-                    onChange={(e) => setStuForm({ ...stuForm, department_id: e.target.value, programme_id: '' })}
+                    onChange={(e) => {
+                      const deptId = e.target.value;
+                      const dept = departments.find((d: any) => d.id === deptId);
+                      setStuForm({
+                        ...stuForm,
+                        department_id: deptId,
+                        faculty_id: dept?.faculty_id || stuForm.faculty_id,
+                        programme_id: '',
+                      });
+                    }}
                   >
                     <option value="">Select {struct.subdivision_singular}</option>
                     {departments
@@ -1276,14 +1484,37 @@ export function InstitutionDashboard() {
                   <select
                     className="input text-xs"
                     value={stuForm.programme_id}
-                    onChange={(e) => setStuForm({ ...stuForm, programme_id: e.target.value })}
+                    onChange={(e) => {
+                      const progId = e.target.value;
+                      const prog = programmes.find((p: any) => p.id === progId);
+                      const dept = prog?.department_id ? departments.find((d: any) => d.id === prog.department_id) : null;
+                      setStuForm({
+                        ...stuForm,
+                        programme_id: progId,
+                        department_id: prog?.department_id || stuForm.department_id,
+                        faculty_id: dept?.faculty_id || stuForm.faculty_id,
+                      });
+                    }}
                   >
-                    <option value="">Select {struct.programme_singular}</option>
-                    {programmes
-                      .filter((p: any) => !stuForm.department_id || p.department_id === stuForm.department_id)
-                      .map((p: any) => (
-                        <option key={p.id} value={p.id}>{p.name} ({p.code})</option>
-                      ))}
+                    <option value="">
+                      {programmes.length === 0
+                        ? `No ${struct.programme_plural} yet (click + Quick Add above)`
+                        : `Select ${struct.programme_singular} (Optional)`}
+                    </option>
+                    {(() => {
+                      const matching = programmes.filter(
+                        (p: any) => !stuForm.department_id || !p.department_id || p.department_id === stuForm.department_id
+                      );
+                      const listToShow = matching.length > 0 ? matching : programmes;
+                      return listToShow.map((p: any) => {
+                        const d = departments.find((dep: any) => dep.id === p.department_id);
+                        return (
+                          <option key={p.id} value={p.id}>
+                            {p.name} ({p.code}){stuForm.department_id && p.department_id !== stuForm.department_id && d ? ` — ${d.code}` : ''}
+                          </option>
+                        );
+                      });
+                    })()}
                   </select>
                 )}
 
@@ -1508,9 +1739,45 @@ export function InstitutionDashboard() {
 
           <div className="card p-6 space-y-4 overflow-x-auto">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <h2 className="font-bold text-slate-900 dark:text-white">
-                Result Approval Pipeline ({filteredPipelineResults.length} of {results.length})
-              </h2>
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="font-bold text-slate-900 dark:text-white">
+                  Result Approval Pipeline ({filteredPipelineResults.length} of {results.length})
+                </h2>
+                {filteredPipelineResults.some((r: any) => r.status === 'draft') && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      runResultAction(
+                        `/institutions/${instId}/results/submit`,
+                        { result_ids: filteredPipelineResults.filter((r: any) => r.status === 'draft').map((r: any) => r.id) },
+                        'All draft results submitted for review.'
+                      )
+                    }
+                    className="btn-secondary text-xs py-1 px-2.5"
+                  >
+                    Submit All Drafts
+                  </button>
+                )}
+                {filteredPipelineResults.some((r: any) => r.status === 'registrar_approved' || r.status === 'exam_officer_approved') && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      runResultAction(
+                        `/institutions/${instId}/results/publish`,
+                        {
+                          result_ids: filteredPipelineResults
+                            .filter((r: any) => r.status === 'registrar_approved' || r.status === 'exam_officer_approved')
+                            .map((r: any) => r.id),
+                        },
+                        'All approved results published!'
+                      )
+                    }
+                    className="btn-primary text-xs py-1 px-2.5"
+                  >
+                    Publish All Approved
+                  </button>
+                )}
+              </div>
               <div className="flex flex-wrap gap-2">
                 {struct.use_faculties && (
                   <select className="input w-auto text-xs" value={resFilterFac} onChange={(e) => { setResFilterFac(e.target.value); setResFilterDept(''); }}>

@@ -100,6 +100,7 @@ def _serialize_user(db: Session, user: User) -> dict:
                 "id": m.id,
                 "institution_id": m.institution_id,
                 "role": m.role,
+                "department_id": m.department_id,
                 "permissions": m.permissions_json,
             }
             for m in memberships
@@ -484,3 +485,21 @@ def deactivate_own_account(current_user: User = Depends(get_current_user), db: S
     record_audit_log(db, action="privacy.account_deactivated", resource_type="user", resource_id=current_user.id, actor_user_id=current_user.id)
     db.commit()
     return {"status": "deactivated"}
+
+
+@router.delete("/me")
+def delete_own_account(current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """Permanently delete the authenticated user's login while preserving institutional records."""
+    if current_user.role == "super_admin":
+        raise HTTPException(status_code=400, detail="Platform super admin cannot self-delete.")
+    user_id = current_user.id
+    record_audit_log(
+        db,
+        action="privacy.account_deleted",
+        resource_type="user",
+        resource_id=user_id,
+        actor_user_id=user_id,
+    )
+    db.delete(current_user)
+    db.commit()
+    return {"status": "deleted", "user_id": user_id}

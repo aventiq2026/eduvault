@@ -107,7 +107,7 @@ export function SearchableSelect({
         >
           <div className="p-2 border-b border-slate-100 dark:border-slate-800">
             <div className="relative">
-              <Search className="h-3.5 w-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+              <Search className="h-3.5 w-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 ref={inputRef}
                 type="text"

@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Download, KeyRound, LifeBuoy, MonitorSmartphone, ShieldCheck, Trash2 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { apiRequest } from '../lib/api';
+import { clearAuthTokens, apiRequest } from '../lib/api';
 import { StatusBadge } from './StatusBadge';
 
 export function AccountSecurityPanel({ institutionId }: { institutionId?: string }) {
@@ -12,6 +12,7 @@ export function AccountSecurityPanel({ institutionId }: { institutionId?: string
   const [mfaSecret, setMfaSecret] = useState<{ secret: string; provisioning_uri: string } | null>(null);
   const [mfaCode, setMfaCode] = useState('');
   const [ticketForm, setTicketForm] = useState({ subject: '', description: '', priority: 'normal' });
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const [msg, setMsg] = useState('');
 
   const { data: sessions = [] } = useQuery<any[]>({
@@ -70,10 +71,48 @@ export function AccountSecurityPanel({ institutionId }: { institutionId?: string
             <button type="submit" className="btn-primary text-xs">Save Profile</button>
           </form>
 
-          <div className="border-t border-slate-200 dark:border-slate-800 pt-4 flex flex-wrap gap-2">
+          <div className="border-t border-slate-200 dark:border-slate-800 pt-4 flex flex-wrap items-center justify-between gap-2">
             <button type="button" onClick={handleExport} className="btn-secondary text-xs">
               <Download className="h-3.5 w-3.5" /> Export My Data (JSON)
             </button>
+            {user?.role !== 'super_admin' && (
+              !confirmDelete ? (
+                <button
+                  type="button"
+                  onClick={() => setConfirmDelete(true)}
+                  className="text-xs font-semibold text-rose-600 hover:underline flex items-center gap-1"
+                >
+                  <Trash2 className="h-3.5 w-3.5" /> Delete My Account
+                </button>
+              ) : (
+                <div className="flex items-center gap-2">
+                  <span className="text-xs text-rose-600 font-semibold">Permanently delete login?</span>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      try {
+                        await apiRequest('/auth/me', { method: 'DELETE' });
+                        clearAuthTokens();
+                        window.location.href = '/login';
+                      } catch (err: any) {
+                        flash(err.message);
+                        setConfirmDelete(false);
+                      }
+                    }}
+                    className="rounded-lg bg-rose-600 hover:bg-rose-700 text-white px-2.5 py-1 text-xs font-semibold"
+                  >
+                    Confirm Delete
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmDelete(false)}
+                    className="btn-secondary text-xs py-1 px-2.5"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              )
+            )}
           </div>
         </div>
 

@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { useAuth } from '../context/AuthContext';
 import { LanguageSelector } from './LanguageSelector';
 import { ThemeToggle } from './ThemeToggle';
+import { AssistantWidget } from './AssistantWidget';
 
 export interface NavTab {
   id: string;
@@ -175,6 +176,7 @@ export function DashboardShell({
 
         <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto">{children}</main>
       </div>
+      <AssistantWidget activeTab={activeTab} />
     </div>
   );
 }

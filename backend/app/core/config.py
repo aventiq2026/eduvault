@@ -41,6 +41,11 @@ class Settings(BaseSettings):
     BLOCKCHAIN_ANCHOR_ENABLED: bool = False
     HYPERLEDGER_GATEWAY_URL: str = ""
 
+    # Optional AI Assistant (falls back to built-in workflow guide when ASSISTANT_API_KEY is empty)
+    ASSISTANT_LLM_PROVIDER: str = ""  # "gemini" or "openai"
+    ASSISTANT_API_KEY: str = ""
+    ASSISTANT_MODEL: str = ""
+
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",

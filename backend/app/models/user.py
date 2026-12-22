@@ -50,8 +50,11 @@ class InstitutionMembership(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     institution_id: Mapped[str] = mapped_column(
         String(36), ForeignKey("institutions.id", ondelete="CASCADE"), index=True, nullable=False
     )
-    # institution_admin, lecturer, exam_officer, registrar, student
+    # institution_admin, hod, lecturer, exam_officer, registrar, student
     role: Mapped[str] = mapped_column(String(50), nullable=False)
+    department_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("departments.id", ondelete="SET NULL"), index=True, nullable=True
+    )
     permissions_json: Mapped[list[str]] = mapped_column(JSON, default=list, nullable=False)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
 

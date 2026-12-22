@@ -188,6 +188,27 @@ def resolve_institution_structure(inst: Institution) -> dict:
     return base
 
 
+def resolve_delegation_policy(inst: Institution) -> dict:
+    is_secondary = inst.category == "Secondary School"
+    defaults: dict = {
+        "course_allocation_roles": (
+            ["institution_admin", "exam_officer", "registrar"]
+            if is_secondary
+            else ["institution_admin", "hod", "exam_officer"]
+        ),
+        "registrar_can_create_staff": True,
+        "hod_can_create_lecturers": True,
+        "exam_officer_can_create_lecturers": is_secondary,
+        "hod_can_review_results": True,
+    }
+    overrides = ((inst.settings_json or {}).get("delegation_policy")) or {}
+    if isinstance(overrides, dict):
+        for k, v in overrides.items():
+            if v is not None and k in defaults:
+                defaults[k] = v
+    return defaults
+
+
 class InstitutionCreate(BaseModel):
     name: str = Field(min_length=2, max_length=255)
     category: str
@@ -227,7 +248,8 @@ class RejectPayload(BaseModel):
 class StaffCreatePayload(BaseModel):
     email: EmailStr
     full_name: str = Field(min_length=2, max_length=255)
-    role: str = Field(pattern="^(institution_admin|lecturer|exam_officer|registrar)$")
+    role: str = Field(pattern="^(institution_admin|hod|lecturer|exam_officer|registrar)$")
+    department_id: str | None = None
     password: str | None = Field(default=None, min_length=8)
 
 
@@ -260,6 +282,7 @@ def _serialize_institution(inst: Institution) -> dict:
         "currency": inst.currency,
         "settings_json": inst.settings_json or {},
         "structure_config": resolve_institution_structure(inst),
+        "delegation_policy": resolve_delegation_policy(inst),
         "approved_at": inst.approved_at.isoformat() if inst.approved_at else None,
         "created_at": inst.created_at.isoformat() if inst.created_at else None,
     }
@@ -500,6 +523,32 @@ def toggle_suspend_institution(
     return _serialize_institution(inst)
 
 
+@router.delete("/{institution_id}")
+def delete_institution(
+    institution_id: str,
+    request: Request,
+    admin: User = Depends(require_platform_roles({"super_admin"})),
+    db: Session = Depends(get_db),
+):
+    inst = db.get(Institution, institution_id)
+    if not inst:
+        raise HTTPException(status_code=404, detail="Institution not found.")
+    inst_name = inst.name
+    record_audit_log(
+        db,
+        action="institution.delete",
+        resource_type="institution",
+        resource_id=inst.id,
+        actor_user_id=admin.id,
+        institution_id=inst.id,
+        ip_address=get_client_ip(request),
+        details={"name": inst.name, "slug": inst.slug},
+    )
+    db.delete(inst)
+    db.commit()
+    return {"deleted": institution_id, "name": inst_name}
+
+
 @router.get("/{institution_id}/staff")
 def list_staff(
     institution_id: str,
@@ -507,14 +556,14 @@ def list_staff(
     db: Session = Depends(get_db),
 ):
     assert_institution_access(
-        db, current_user, institution_id, allowed_roles={"institution_admin", "exam_officer", "registrar"}
+        db, current_user, institution_id, allowed_roles={"institution_admin", "hod", "exam_officer", "registrar"}
     )
     rows = (
         db.query(InstitutionMembership, User)
         .join(User, User.id == InstitutionMembership.user_id)
         .filter(
             InstitutionMembership.institution_id == institution_id,
-            InstitutionMembership.role.in_(["institution_admin", "lecturer", "exam_officer", "registrar"]),
+            InstitutionMembership.role.in_(["institution_admin", "hod", "lecturer", "exam_officer", "registrar"]),
         )
         .all()
     )
@@ -525,6 +574,7 @@ def list_staff(
             "email": u.email,
             "full_name": u.full_name,
             "role": m.role,
+            "department_id": m.department_id,
             "is_active": m.is_active,
         }
         for m, u in rows
@@ -538,7 +588,33 @@ def add_staff(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    assert_institution_access(db, current_user, institution_id, allowed_roles={"institution_admin"})
+    membership = assert_institution_access(
+        db, current_user, institution_id, allowed_roles={"institution_admin", "registrar", "hod", "exam_officer"}
+    )
+    inst = db.get(Institution, institution_id)
+    if not inst:
+        raise HTTPException(status_code=404, detail="Institution not found.")
+
+    actor_role = membership.role if membership else current_user.role
+    if current_user.role != "super_admin" and actor_role != "institution_admin":
+        policy = resolve_delegation_policy(inst)
+        if actor_role == "registrar":
+            if not policy["registrar_can_create_staff"] or payload.role not in {"hod", "exam_officer", "lecturer"}:
+                raise HTTPException(status_code=403, detail="Registrar is not permitted to create this staff role.")
+        elif actor_role == "hod":
+            if not policy["hod_can_create_lecturers"] or payload.role != "lecturer":
+                raise HTTPException(status_code=403, detail="HOD is only permitted to create lecturer accounts.")
+            if membership and membership.department_id:
+                if payload.department_id and payload.department_id != membership.department_id:
+                    raise HTTPException(status_code=403, detail="HOD can only create lecturers in their own department.")
+                payload.department_id = membership.department_id
+        elif actor_role == "exam_officer":
+            if not policy["exam_officer_can_create_lecturers"] or payload.role != "lecturer":
+                raise HTTPException(
+                    status_code=403, detail="Exam Officer is not permitted to create this staff role."
+                )
+        else:
+            raise HTTPException(status_code=403, detail="Insufficient permissions to add staff.")
     email = payload.email.lower().strip()
     user = db.query(User).filter(User.email == email).first()
     temp_password = None
@@ -563,9 +639,17 @@ def add_staff(
     )
     if existing:
         existing.role = payload.role
+        existing.department_id = payload.department_id
         existing.is_active = True
     else:
-        db.add(InstitutionMembership(user_id=user.id, institution_id=institution_id, role=payload.role))
+        db.add(
+            InstitutionMembership(
+                user_id=user.id,
+                institution_id=institution_id,
+                role=payload.role,
+                department_id=payload.department_id,
+            )
+        )
 
     record_audit_log(
         db,
@@ -587,7 +671,8 @@ def add_staff(
 
 
 class StaffUpdatePayload(BaseModel):
-    role: str | None = Field(default=None, pattern="^(institution_admin|lecturer|exam_officer|registrar)$")
+    role: str | None = Field(default=None, pattern="^(institution_admin|hod|lecturer|exam_officer|registrar)$")
+    department_id: str | None = None
     permissions_json: list[str] | None = None
     is_active: bool | None = None
 

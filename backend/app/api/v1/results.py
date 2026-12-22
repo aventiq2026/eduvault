@@ -3,6 +3,7 @@ from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
 from fastapi.responses import PlainTextResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
+from app.api.v1.institutions import resolve_delegation_policy
 from app.core.audit import notify_user, record_audit_log
 from app.core.database import get_db
 from app.core.deps import assert_institution_access, get_current_user
@@ -14,9 +15,19 @@ from app.services.grading import evaluate_score
 
 router = APIRouter(prefix="/institutions/{institution_id}/results", tags=["Results & Workflow"])
 
-STAFF_ROLES = {"institution_admin", "lecturer", "exam_officer", "registrar"}
-REVIEW_ROLES = {"institution_admin", "exam_officer", "registrar"}
+STAFF_ROLES = {"institution_admin", "hod", "lecturer", "exam_officer", "registrar"}
+REVIEW_ROLES = {"institution_admin", "hod", "exam_officer", "registrar"}
 PUBLISH_ROLES = {"institution_admin", "registrar"}
+
+
+def _assert_hod_review_allowed(db: Session, institution_id: str, membership_role: str | None) -> None:
+    if membership_role == "hod":
+        inst = db.get(Institution, institution_id)
+        if inst and not resolve_delegation_policy(inst).get("hod_can_review_results", True):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="HOD result review is disabled under this institution's delegation policy.",
+            )
 
 
 class ResultEntryPayload(BaseModel):
@@ -124,6 +135,8 @@ def list_results(
     )
     if membership and membership.role == "lecturer":
         q = q.filter(Course.lecturer_user_id == user.id)
+    elif membership and membership.role == "hod" and membership.department_id:
+        q = q.filter(Course.department_id == membership.department_id)
     if session_id:
         q = q.filter(AcademicResult.session_id == session_id)
     if period_id:
@@ -261,6 +274,10 @@ def submit_results_for_review(
         q = q.filter(AcademicResult.course_id.in_(assigned_ids)) if assigned_ids else q.filter(False)
     rows = q.all()
     for r in rows:
+        if membership and membership.role == "hod" and membership.department_id:
+            course = db.get(Course, r.course_id)
+            if not course or course.department_id != membership.department_id:
+                continue
         r.status = "submitted"
         r.submitted_by = user.id
         r.rejection_reason = None
@@ -381,10 +398,15 @@ def review_result_exam_officer(
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    assert_institution_access(db, user, institution_id, allowed_roles=REVIEW_ROLES)
+    membership = assert_institution_access(db, user, institution_id, allowed_roles=REVIEW_ROLES)
+    _assert_hod_review_allowed(db, institution_id, membership.role if membership else None)
     r = db.query(AcademicResult).filter(AcademicResult.id == result_id, AcademicResult.institution_id == institution_id).first()
     if not r:
         raise HTTPException(status_code=404, detail="Result not found.")
+    if membership and membership.role == "hod" and membership.department_id:
+        course = db.get(Course, r.course_id)
+        if not course or course.department_id != membership.department_id:
+            raise HTTPException(status_code=403, detail="HOD can only review results in their assigned department.")
     if payload.decision == "approve":
         r.status = "exam_officer_approved"
         r.approved_by_exam_officer = user.id
@@ -411,7 +433,8 @@ def review_results_batch_exam_officer(
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    assert_institution_access(db, user, institution_id, allowed_roles=REVIEW_ROLES)
+    membership = assert_institution_access(db, user, institution_id, allowed_roles=REVIEW_ROLES)
+    _assert_hod_review_allowed(db, institution_id, membership.role if membership else None)
     rows = (
         db.query(AcademicResult)
         .filter(
@@ -422,6 +445,10 @@ def review_results_batch_exam_officer(
         .all()
     )
     for r in rows:
+        if membership and membership.role == "hod" and membership.department_id:
+            course = db.get(Course, r.course_id)
+            if not course or course.department_id != membership.department_id:
+                continue
         if payload.decision == "approve":
             r.status = "exam_officer_approved"
             r.approved_by_exam_officer = user.id
@@ -452,6 +479,10 @@ def approve_result_registrar(
     r = db.query(AcademicResult).filter(AcademicResult.id == result_id, AcademicResult.institution_id == institution_id).first()
     if not r:
         raise HTTPException(status_code=404, detail="Result not found.")
+    if membership and membership.role == "hod" and membership.department_id:
+        course = db.get(Course, r.course_id)
+        if not course or course.department_id != membership.department_id:
+            raise HTTPException(status_code=403, detail="HOD can only review results in their assigned department.")
     r.status = "registrar_approved"
     r.approved_by_registrar = user.id
     record_audit_log(
@@ -493,6 +524,10 @@ def publish_results(
     now = datetime.now(timezone.utc)
     notified_students: set[str] = set()
     for r in rows:
+        if membership and membership.role == "hod" and membership.department_id:
+            course = db.get(Course, r.course_id)
+            if not course or course.department_id != membership.department_id:
+                continue
         r.status = "published"
         r.published_at = now
         notified_students.add(r.student_id)
@@ -691,7 +726,8 @@ def detect_result_anomalies(
     db: Session = Depends(get_db),
 ):
     """Detect missing scores against CourseRegistration, extreme score anomalies, and unverified historical records."""
-    assert_institution_access(db, user, institution_id, allowed_roles=REVIEW_ROLES)
+    membership = assert_institution_access(db, user, institution_id, allowed_roles=REVIEW_ROLES)
+    _assert_hod_review_allowed(db, institution_id, membership.role if membership else None)
     reg_q = db.query(CourseRegistration).filter(
         CourseRegistration.institution_id == institution_id, CourseRegistration.status == "registered"
     )

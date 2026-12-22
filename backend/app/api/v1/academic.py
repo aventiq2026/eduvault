@@ -5,7 +5,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.core.deps import assert_institution_access, get_current_user
-from app.api.v1.institutions import resolve_institution_structure
+from app.api.v1.institutions import resolve_delegation_policy, resolve_institution_structure
 from app.models.academic import AcademicResult, Student
 from app.models.institution import (
     AcademicPeriod,
@@ -22,8 +22,24 @@ from app.services.grading import calculate_gpa, classify_standing
 
 router = APIRouter(prefix="/institutions/{institution_id}/academic", tags=["Academic Structure"])
 
-STAFF_VIEW_ROLES = {"institution_admin", "lecturer", "exam_officer", "registrar", "student"}
-ADMIN_MANAGE_ROLES = {"institution_admin", "exam_officer", "registrar"}
+STAFF_VIEW_ROLES = {"institution_admin", "hod", "lecturer", "exam_officer", "registrar", "student"}
+ADMIN_MANAGE_ROLES = {"institution_admin", "hod", "exam_officer", "registrar"}
+
+
+def _assert_course_allocation_allowed(db: Session, institution_id: str, membership_role: str | None) -> None:
+    """Enforce the institution's configurable delegation policy for course-to-lecturer allocation."""
+    if membership_role is None:
+        return
+    inst = db.get(Institution, institution_id)
+    if not inst:
+        return
+    policy = resolve_delegation_policy(inst)
+    allowed = policy.get("course_allocation_roles") or []
+    if membership_role not in allowed:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=f"Your role ({membership_role.replace('_', ' ')}) is not permitted to allocate courses under this institution's delegation policy.",
+        )
 
 
 class FacultyCreate(BaseModel):
@@ -204,6 +220,8 @@ def list_courses(institution_id: str, user: User = Depends(get_current_user), db
     q = db.query(Course).filter(Course.institution_id == institution_id)
     if membership and membership.role == "lecturer":
         q = q.filter(Course.lecturer_user_id == user.id)
+    elif membership and membership.role == "hod" and membership.department_id:
+        q = q.filter(Course.department_id == membership.department_id)
     items = q.order_by(Course.code).all()
     lec_ids = {c.lecturer_user_id for c in items if c.lecturer_user_id}
     lec_map = (
@@ -235,7 +253,11 @@ def create_course(
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    assert_institution_access(db, user, institution_id, allowed_roles=ADMIN_MANAGE_ROLES)
+    membership = assert_institution_access(db, user, institution_id, allowed_roles=ADMIN_MANAGE_ROLES)
+    if membership and membership.role == "hod" and membership.department_id and payload.department_id != membership.department_id:
+        raise HTTPException(status_code=403, detail="HOD can only manage courses within their assigned department.")
+    if payload.lecturer_user_id:
+        _assert_course_allocation_allowed(db, institution_id, membership.role if membership else None)
     c = Course(
         institution_id=institution_id,
         department_id=payload.department_id,
@@ -380,6 +402,8 @@ def create_grading_scheme(
 
 
 class CourseUpdate(BaseModel):
+    department_id: str | None = None
+    code: str | None = Field(default=None, min_length=2, max_length=30)
     title: str | None = None
     credit_units: float | None = Field(default=None, ge=0.0, le=30.0)
     level: str | None = None
@@ -395,22 +419,41 @@ def update_course(
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    assert_institution_access(db, user, institution_id, allowed_roles=ADMIN_MANAGE_ROLES)
+    membership = assert_institution_access(db, user, institution_id, allowed_roles=ADMIN_MANAGE_ROLES)
     c = db.query(Course).filter(Course.id == course_id, Course.institution_id == institution_id).first()
     if not c:
         raise HTTPException(status_code=404, detail="Course not found.")
-    for k, v in payload.model_dump(exclude_unset=True).items():
+    if membership and membership.role == "hod" and membership.department_id and c.department_id != membership.department_id:
+        raise HTTPException(status_code=403, detail="HOD can only manage courses within their assigned department.")
+    updates = payload.model_dump(exclude_unset=True)
+    if "lecturer_user_id" in updates and updates["lecturer_user_id"] != c.lecturer_user_id:
+        _assert_course_allocation_allowed(db, institution_id, membership.role if membership else None)
+    if "code" in updates and updates["code"] is not None:
+        updates["code"] = updates["code"].upper().strip()
+    if "title" in updates and updates["title"] is not None:
+        updates["title"] = updates["title"].strip()
+    for k, v in updates.items():
         setattr(c, k, v)
     db.commit()
-    return {"id": c.id, "code": c.code, "title": c.title, "credit_units": c.credit_units, "lecturer_user_id": c.lecturer_user_id}
+    return {
+        "id": c.id,
+        "department_id": c.department_id,
+        "code": c.code,
+        "title": c.title,
+        "credit_units": c.credit_units,
+        "level": c.level,
+        "lecturer_user_id": c.lecturer_user_id,
+    }
 
 
 @router.delete("/courses/{course_id}")
 def delete_course(institution_id: str, course_id: str, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    assert_institution_access(db, user, institution_id, allowed_roles=ADMIN_MANAGE_ROLES)
+    membership = assert_institution_access(db, user, institution_id, allowed_roles=ADMIN_MANAGE_ROLES)
     c = db.query(Course).filter(Course.id == course_id, Course.institution_id == institution_id).first()
     if not c:
         raise HTTPException(status_code=404, detail="Course not found.")
+    if membership and membership.role == "hod" and membership.department_id and c.department_id != membership.department_id:
+        raise HTTPException(status_code=403, detail="HOD can only delete courses within their assigned department.")
     db.delete(c)
     db.commit()
     return {"deleted": course_id}

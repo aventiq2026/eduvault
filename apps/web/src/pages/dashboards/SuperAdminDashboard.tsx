@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Activity, Building2, CheckCircle, CreditCard, LifeBuoy, Settings, ShieldAlert } from 'lucide-react';
+import { Activity, Building2, CheckCircle, CreditCard, LifeBuoy, Settings, ShieldAlert, Trash2 } from 'lucide-react';
 import { AccountSecurityPanel } from '../../components/AccountSecurityPanel';
 import { DashboardShell, NavTab } from '../../components/DashboardShell';
 import { StatusBadge } from '../../components/StatusBadge';
@@ -133,6 +133,25 @@ export function SuperAdminDashboard() {
                         Suspend
                       </button>
                     )}
+                    <button
+                      type="button"
+                      title={`Delete ${inst.name}`}
+                      onClick={async () => {
+                        if (!confirm(`Delete ${inst.name}? This will permanently remove the institution and all its records.`)) return;
+                        try {
+                          await apiRequest(`/institutions/${inst.id}`, { method: 'DELETE' });
+                          qc.invalidateQueries({ queryKey: ['all-institutions'] });
+                          qc.invalidateQueries({ queryKey: ['platform-analytics'] });
+                          notify(`Deleted ${inst.name}.`);
+                        } catch (err: any) {
+                          notify(err?.message || `Failed to delete ${inst.name}.`);
+                        }
+                      }}
+                      className="btn-secondary text-xs py-1 px-2 text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30 inline-flex items-center gap-1"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                      Delete
+                    </button>
                   </td>
                 </tr>
               ))}

@@ -62,7 +62,7 @@ function RoleDashboardRouter() {
   if (['super_admin', 'finance_officer', 'support_officer', 'security_admin'].includes(user.role)) {
     return <SuperAdminDashboard />;
   }
-  if (['institution_admin', 'registrar'].includes(user.role)) {
+  if (['institution_admin', 'registrar', 'hod'].includes(user.role)) {
     return <InstitutionDashboard />;
   }
   if (user.role === 'exam_officer') {

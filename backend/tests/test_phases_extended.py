@@ -494,3 +494,45 @@ def test_institution_category_structure_hierarchy_and_admin_dossier(client):
         headers=pg_hdr,
     )
     assert tr_issue.status_code == 201, tr_issue.text
+
+
+def test_platform_admin_delete_institution(client):
+    inst_admin = _reg(client, "delete_inst_admin@disposable.edu", "institution_admin")
+    inst_hdr = _auth(inst_admin["access_token"])
+
+    created = client.post(
+        "/api/v1/institutions/register",
+        json={
+            "name": "Disposable Test College",
+            "category": "College",
+            "country": "United Kingdom",
+            "official_email": "info@disposable.edu",
+            "accreditation_number": "DISP-001",
+        },
+        headers=inst_hdr,
+    )
+    assert created.status_code == 201, created.text
+    inst_id = created.json()["id"]
+
+    # Non-super_admin cannot delete an institution
+    forbidden = client.delete(f"/api/v1/institutions/{inst_id}", headers=inst_hdr)
+    assert forbidden.status_code == 403
+
+    sa_tok = client.post(
+        "/api/v1/auth/login",
+        json={"email": "superadmin@eduvault.org", "password": "SuperAdmin123!"},
+    ).json()["access_token"]
+    sa_hdr = _auth(sa_tok)
+
+    # Non-existent institution returns 404
+    missing = client.delete("/api/v1/institutions/nonexistent-inst-id", headers=sa_hdr)
+    assert missing.status_code == 404
+
+    # Approve first (provisions signing key), then delete
+    assert client.post(f"/api/v1/institutions/{inst_id}/approve", headers=sa_hdr).status_code == 200
+    deleted = client.delete(f"/api/v1/institutions/{inst_id}", headers=sa_hdr)
+    assert deleted.status_code == 200, deleted.text
+    assert deleted.json()["deleted"] == inst_id
+
+    institutions = client.get("/api/v1/institutions", headers=sa_hdr).json()
+    assert all(i["id"] != inst_id for i in institutions)

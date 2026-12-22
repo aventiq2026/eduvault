@@ -50,6 +50,47 @@ export function InstitutionDashboard() {
   const struct = useMemo(() => getInstitutionStructure(activeInst), [activeInst]);
 
   const isInstAdmin = user?.role === 'institution_admin';
+  const delegationPolicy = useMemo(() => {
+    const isSecondary = activeInst?.category === 'Secondary School';
+    return {
+      course_allocation_roles:
+        activeInst?.delegation_policy?.course_allocation_roles ||
+        (isSecondary ? ['institution_admin', 'exam_officer', 'registrar'] : ['institution_admin', 'hod', 'exam_officer']),
+      registrar_can_create_staff: activeInst?.delegation_policy?.registrar_can_create_staff ?? true,
+      hod_can_create_lecturers: activeInst?.delegation_policy?.hod_can_create_lecturers ?? true,
+      exam_officer_can_create_lecturers: activeInst?.delegation_policy?.exam_officer_can_create_lecturers ?? isSecondary,
+      hod_can_review_results: activeInst?.delegation_policy?.hod_can_review_results ?? true,
+    };
+  }, [activeInst]);
+
+  const canAllocateLecturers =
+    !user?.role || user.role === 'super_admin' || delegationPolicy.course_allocation_roles.includes(user.role);
+
+  const canManageStaff =
+    isInstAdmin ||
+    (user?.role === 'registrar' && delegationPolicy.registrar_can_create_staff) ||
+    (user?.role === 'hod' && delegationPolicy.hod_can_create_lecturers) ||
+    (user?.role === 'exam_officer' && delegationPolicy.exam_officer_can_create_lecturers);
+
+  const creatableStaffRoles = useMemo(() => {
+    if (isInstAdmin || user?.role === 'super_admin') {
+      return [
+        { value: 'lecturer', label: 'Lecturer / Teacher' },
+        { value: 'hod', label: 'Head of Department (HOD)' },
+        { value: 'exam_officer', label: 'Examination Officer / Deputy Principal' },
+        { value: 'registrar', label: 'Registrar' },
+        { value: 'institution_admin', label: 'Institution Admin' },
+      ];
+    }
+    if (user?.role === 'registrar') {
+      return [
+        { value: 'hod', label: 'Head of Department (HOD)' },
+        { value: 'exam_officer', label: 'Examination Officer' },
+        { value: 'lecturer', label: 'Lecturer / Teacher' },
+      ];
+    }
+    return [{ value: 'lecturer', label: 'Lecturer / Teacher' }];
+  }, [isInstAdmin, user?.role]);
 
   const tabs: NavTab[] = useMemo(() => {
     const base: NavTab[] = [
@@ -61,16 +102,18 @@ export function InstitutionDashboard() {
       { id: 'transcripts', label: 'Transcripts', icon: FileText },
       { id: 'verifications', label: 'Verifications', icon: ShieldCheck },
     ];
+    if (canManageStaff) {
+      base.push({ id: 'staff', label: 'Staff & Roles', icon: Users });
+    }
     if (isInstAdmin) {
       base.push(
-        { id: 'staff', label: 'Staff & Roles', icon: Users },
         { id: 'integrations', label: 'API & Exports', icon: KeyRound },
         { id: 'billing', label: 'Subscription & Billing', icon: CreditCard }
       );
     }
     base.push({ id: 'settings', label: 'Settings & Security', icon: Settings });
     return base;
-  }, [isInstAdmin]);
+  }, [isInstAdmin, canManageStaff]);
 
   const { data: analytics } = useQuery<any>({
     queryKey: ['inst-analytics', instId],
@@ -186,6 +229,14 @@ export function InstitutionDashboard() {
     duration_years: string;
   } | null>(null);
   const [editingSess, setEditingSess] = useState<{ id: string; name: string } | null>(null);
+  const [editingCourse, setEditingCourse] = useState<{
+    id: string;
+    department_id: string;
+    code: string;
+    title: string;
+    credit_units: string;
+    level: string;
+  } | null>(null);
 
   // Student registration & filtering states
   const [stuForm, setStuForm] = useState({
@@ -227,7 +278,11 @@ export function InstitutionDashboard() {
   const [directTrType, setDirectTrType] = useState('official');
   const [directTrPurpose, setDirectTrPurpose] = useState('Official Institutional Transcript');
 
-  const [staffForm, setStaffForm] = useState({ full_name: '', email: '', role: 'lecturer' });
+  const [staffForm, setStaffForm] = useState({ full_name: '', email: '', role: 'lecturer', department_id: '' });
+  const [delegationDraft, setDelegationDraft] = useState(delegationPolicy);
+  useEffect(() => {
+    setDelegationDraft(delegationPolicy);
+  }, [delegationPolicy]);
 
   const notify = (msg: string) => {
     setFeedback(msg);
@@ -1259,14 +1314,18 @@ export function InstitutionDashboard() {
                 <select
                   className="input text-xs"
                   value={courseForm.lecturer_user_id}
+                  disabled={!canAllocateLecturers}
+                  title={!canAllocateLecturers ? 'In tertiary institutions, course allocation is managed by the Head of Department (HOD) or Institution Admin.' : undefined}
                   onChange={(e) => setCourseForm({ ...courseForm, lecturer_user_id: e.target.value })}
                 >
-                  <option value="">Assign Lecturer (Optional)</option>
+                  <option value="">
+                    {canAllocateLecturers ? 'Assign Lecturer (Optional)' : 'Lecturer Allocated by HOD'}
+                  </option>
                   {[...staff]
-                    .sort((a: any, b: any) => (a.role === 'lecturer' ? -1 : b.role === 'lecturer' ? 1 : 0))
+                    .sort((a: any, b: any) => (a.role === 'lecturer' || a.role === 'hod' ? -1 : b.role === 'lecturer' || b.role === 'hod' ? 1 : 0))
                     .map((st: any) => (
                       <option key={st.user_id} value={st.user_id}>
-                        {st.full_name}{st.role !== 'lecturer' ? ` (${st.role.replace('_', ' ')})` : ''}
+                        {st.full_name}{st.role !== 'lecturer' ? ` (${st.role === 'hod' ? 'HOD' : st.role.replace('_', ' ')})` : ''}
                       </option>
                     ))}
                 </select>
@@ -1289,46 +1348,183 @@ export function InstitutionDashboard() {
                       {struct.use_credit_units && <th className="py-2">Units</th>}
                       <th className="py-2">{struct.level_singular}</th>
                       <th className="py-2">Assigned Lecturer</th>
+                      <th className="py-2 text-right">Actions</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
                     {courses.map((c: any) => {
                       const dept = departments.find((d: any) => d.id === c.department_id);
+                      const isEditing = editingCourse?.id === c.id;
                       return (
                         <tr key={c.id}>
-                          <td className="py-2 font-mono font-semibold">{c.code}</td>
-                          <td className="py-2">{c.title}</td>
-                          <td className="py-2 text-xs text-slate-500">{dept ? `${dept.name} (${dept.code})` : '—'}</td>
-                          {struct.use_credit_units && <td className="py-2">{c.credit_units}</td>}
-                          <td className="py-2">{c.level}</td>
-                          <td className="py-2">
-                            <select
-                              className="input text-xs py-1 w-48"
-                              value={c.lecturer_user_id || ''}
-                              onChange={async (e) => {
-                                try {
-                                  await apiRequest(`/institutions/${instId}/academic/courses/${c.id}`, {
-                                    method: 'PATCH',
-                                    body: JSON.stringify({ lecturer_user_id: e.target.value || null }),
-                                  });
-                                  qc.invalidateQueries({ queryKey: ['courses', instId] });
-                                  qc.invalidateQueries({ queryKey: ['inst-hierarchy', instId] });
-                                  notify(`Updated lecturer assignment for ${c.code}.`);
-                                } catch (err: any) {
-                                  notify(err.message);
-                                }
-                              }}
-                            >
-                              <option value="">Unassigned</option>
-                              {[...staff]
-                                .sort((a: any, b: any) => (a.role === 'lecturer' ? -1 : b.role === 'lecturer' ? 1 : 0))
-                                .map((st: any) => (
-                                  <option key={st.user_id} value={st.user_id}>
-                                    {st.full_name}{st.role !== 'lecturer' ? ` (${st.role.replace('_', ' ')})` : ''}
-                                  </option>
-                                ))}
-                            </select>
-                          </td>
+                          {isEditing && editingCourse ? (
+                            <>
+                              <td className="py-2 pr-2">
+                                <input
+                                  className="input py-1 text-xs font-mono uppercase w-28"
+                                  value={editingCourse.code}
+                                  onChange={(e) => setEditingCourse((prev) => (prev ? { ...prev, code: e.target.value } : null))}
+                                />
+                              </td>
+                              <td className="py-2 pr-2">
+                                <input
+                                  className="input py-1 text-xs min-w-[160px]"
+                                  value={editingCourse.title}
+                                  onChange={(e) => setEditingCourse((prev) => (prev ? { ...prev, title: e.target.value } : null))}
+                                />
+                              </td>
+                              <td className="py-2 pr-2">
+                                <select
+                                  className="input py-1 text-xs w-36"
+                                  value={editingCourse.department_id}
+                                  onChange={(e) => setEditingCourse((prev) => (prev ? { ...prev, department_id: e.target.value } : null))}
+                                >
+                                  {departments.map((d: any) => (
+                                    <option key={d.id} value={d.id}>{d.code} — {d.name}</option>
+                                  ))}
+                                </select>
+                              </td>
+                              {struct.use_credit_units && (
+                                <td className="py-2 pr-2">
+                                  <input
+                                    type="number"
+                                    step="0.5"
+                                    className="input py-1 text-xs w-16"
+                                    value={editingCourse.credit_units}
+                                    onChange={(e) => setEditingCourse((prev) => (prev ? { ...prev, credit_units: e.target.value } : null))}
+                                  />
+                                </td>
+                              )}
+                              <td className="py-2 pr-2">
+                                <select
+                                  className="input py-1 text-xs w-28"
+                                  value={editingCourse.level}
+                                  onChange={(e) => setEditingCourse((prev) => (prev ? { ...prev, level: e.target.value } : null))}
+                                >
+                                  {struct.level_options.map((lvl) => (
+                                    <option key={lvl} value={lvl}>{struct.level_singular} {lvl}</option>
+                                  ))}
+                                </select>
+                              </td>
+                              <td className="py-2 pr-2 text-xs text-slate-400">
+                                {c.lecturer_name || 'Unassigned'}
+                              </td>
+                              <td className="py-2 text-right whitespace-nowrap">
+                                <button
+                                  type="button"
+                                  title="Save"
+                                  className="p-1.5 text-emerald-600 hover:bg-emerald-500/10 rounded"
+                                  onClick={async () => {
+                                    if (!editingCourse) return;
+                                    try {
+                                      await apiRequest(`/institutions/${instId}/academic/courses/${c.id}`, {
+                                        method: 'PATCH',
+                                        body: JSON.stringify({
+                                          department_id: editingCourse.department_id || undefined,
+                                          code: editingCourse.code,
+                                          title: editingCourse.title,
+                                          credit_units: Number(editingCourse.credit_units),
+                                          level: editingCourse.level,
+                                        }),
+                                      });
+                                      setEditingCourse(null);
+                                      qc.invalidateQueries({ queryKey: ['courses', instId] });
+                                      qc.invalidateQueries({ queryKey: ['inst-hierarchy', instId] });
+                                      notify(`${struct.course_singular} updated.`);
+                                    } catch (err: any) {
+                                      notify(err.message);
+                                    }
+                                  }}
+                                >
+                                  <Check className="h-4 w-4" />
+                                </button>
+                                <button
+                                  type="button"
+                                  title="Cancel"
+                                  className="p-1.5 text-slate-400 hover:text-slate-600 rounded"
+                                  onClick={() => setEditingCourse(null)}
+                                >
+                                  <X className="h-4 w-4" />
+                                </button>
+                              </td>
+                            </>
+                          ) : (
+                            <>
+                              <td className="py-2 font-mono font-semibold">{c.code}</td>
+                              <td className="py-2">{c.title}</td>
+                              <td className="py-2 text-xs text-slate-500">{dept ? `${dept.name} (${dept.code})` : '—'}</td>
+                              {struct.use_credit_units && <td className="py-2">{c.credit_units}</td>}
+                              <td className="py-2">{c.level}</td>
+                              <td className="py-2">
+                                <select
+                                  className="input text-xs py-1 w-48"
+                                  value={c.lecturer_user_id || ''}
+                                  disabled={!canAllocateLecturers}
+                                  title={!canAllocateLecturers ? 'In tertiary institutions, course allocation is managed by the Head of Department (HOD) or Institution Admin.' : undefined}
+                                  onChange={async (e) => {
+                                    try {
+                                      await apiRequest(`/institutions/${instId}/academic/courses/${c.id}`, {
+                                        method: 'PATCH',
+                                        body: JSON.stringify({ lecturer_user_id: e.target.value || null }),
+                                      });
+                                      qc.invalidateQueries({ queryKey: ['courses', instId] });
+                                      qc.invalidateQueries({ queryKey: ['inst-hierarchy', instId] });
+                                      notify(`Updated lecturer assignment for ${c.code}.`);
+                                    } catch (err: any) {
+                                      notify(err.message);
+                                    }
+                                  }}
+                                >
+                                  <option value="">Unassigned</option>
+                                  {[...staff]
+                                    .sort((a: any, b: any) => (a.role === 'lecturer' || a.role === 'hod' ? -1 : b.role === 'lecturer' || b.role === 'hod' ? 1 : 0))
+                                    .map((st: any) => (
+                                      <option key={st.user_id} value={st.user_id}>
+                                        {st.full_name}{st.role !== 'lecturer' ? ` (${st.role === 'hod' ? 'HOD' : st.role.replace('_', ' ')})` : ''}
+                                      </option>
+                                    ))}
+                                </select>
+                              </td>
+                              <td className="py-2 text-right whitespace-nowrap">
+                                <button
+                                  type="button"
+                                  title={`Edit ${struct.course_singular}`}
+                                  className="p-1.5 text-slate-400 hover:text-royal-600 rounded"
+                                  onClick={() =>
+                                    setEditingCourse({
+                                      id: c.id,
+                                      department_id: c.department_id || '',
+                                      code: c.code,
+                                      title: c.title,
+                                      credit_units: String(c.credit_units ?? 3),
+                                      level: c.level || struct.level_options[0] || '100',
+                                    })
+                                  }
+                                >
+                                  <Pencil className="h-3.5 w-3.5" />
+                                </button>
+                                <button
+                                  type="button"
+                                  title={`Delete ${struct.course_singular}`}
+                                  className="p-1.5 text-slate-400 hover:text-rose-600 rounded"
+                                  onClick={async () => {
+                                    try {
+                                      await apiRequest(`/institutions/${instId}/academic/courses/${c.id}`, {
+                                        method: 'DELETE',
+                                      });
+                                      qc.invalidateQueries({ queryKey: ['courses', instId] });
+                                      qc.invalidateQueries({ queryKey: ['inst-hierarchy', instId] });
+                                      notify(`${struct.course_singular} deleted.`);
+                                    } catch (err: any) {
+                                      notify(err.message);
+                                    }
+                                  }}
+                                >
+                                  <Trash2 className="h-3.5 w-3.5" />
+                                </button>
+                              </td>
+                            </>
+                          )}
                         </tr>
                       );
                     })}
@@ -2150,37 +2346,64 @@ export function InstitutionDashboard() {
           <div className="card p-6">
             <h2 className="font-bold text-slate-900 dark:text-white mb-3">Add Academic / Administrative Staff</h2>
             <form
-              className="grid sm:grid-cols-4 gap-3"
+              className="grid sm:grid-cols-5 gap-3"
               onSubmit={async (e) => {
                 e.preventDefault();
-                const res = await apiRequest(`/institutions/${instId}/staff`, { method: 'POST', body: JSON.stringify(staffForm) });
-                setStaffForm({ full_name: '', email: '', role: 'lecturer' });
-                qc.invalidateQueries({ queryKey: ['staff', instId] });
-                notify(`Staff added.${res.temporary_password ? ` Temp password: ${res.temporary_password}` : ''}`);
+                try {
+                  const res = await apiRequest(`/institutions/${instId}/staff`, {
+                    method: 'POST',
+                    body: JSON.stringify({
+                      ...staffForm,
+                      department_id: staffForm.department_id || null,
+                    }),
+                  });
+                  setStaffForm({ full_name: '', email: '', role: 'lecturer', department_id: '' });
+                  qc.invalidateQueries({ queryKey: ['staff', instId] });
+                  notify(`Staff added.${res.temporary_password ? ` Temp password: ${res.temporary_password}` : ''}`);
+                } catch (err: any) {
+                  notify(err.message);
+                }
               }}
             >
               <input required placeholder="Full Name" className="input" value={staffForm.full_name} onChange={(e) => setStaffForm({ ...staffForm, full_name: e.target.value })} />
               <input required type="email" placeholder="Official Email" className="input" value={staffForm.email} onChange={(e) => setStaffForm({ ...staffForm, email: e.target.value })} />
               <select className="input" value={staffForm.role} onChange={(e) => setStaffForm({ ...staffForm, role: e.target.value })}>
-                <option value="lecturer">Lecturer</option>
-                <option value="exam_officer">Examination Officer</option>
-                <option value="registrar">Registrar</option>
-                <option value="institution_admin">Institution Admin</option>
+                {creatableStaffRoles.map((opt) => (
+                  <option key={opt.value} value={opt.value}>{opt.label}</option>
+                ))}
+              </select>
+              <select
+                className="input"
+                value={staffForm.department_id}
+                onChange={(e) => setStaffForm({ ...staffForm, department_id: e.target.value })}
+              >
+                <option value="">All {struct.subdivision_plural} (Unscoped)</option>
+                {departments.map((d: any) => (
+                  <option key={d.id} value={d.id}>{d.code} — {d.name}</option>
+                ))}
               </select>
               <button className="btn-primary">Add Staff</button>
             </form>
           </div>
           <div className="card p-6">
             <ul className="divide-y divide-slate-200 dark:divide-slate-800 text-sm">
-              {staff.map((st: any) => (
-                <li key={st.membership_id} className="py-2.5 flex justify-between items-center">
-                  <div>
-                    <p className="font-semibold">{st.full_name}</p>
-                    <p className="text-xs text-slate-500">{st.email}</p>
-                  </div>
-                  <StatusBadge status={st.role} />
-                </li>
-              ))}
+              {staff.map((st: any) => {
+                const staffDept = departments.find((d: any) => d.id === st.department_id);
+                return (
+                  <li key={st.membership_id} className="py-2.5 flex justify-between items-center">
+                    <div>
+                      <p className="font-semibold">
+                        {st.full_name}
+                        {staffDept && (
+                          <span className="ml-2 text-xs font-normal text-slate-500">({staffDept.code} — {staffDept.name})</span>
+                        )}
+                      </p>
+                      <p className="text-xs text-slate-500">{st.email}</p>
+                    </div>
+                    <StatusBadge status={st.role} />
+                  </li>
+                );
+              })}
             </ul>
           </div>
         </div>
@@ -2291,7 +2514,111 @@ export function InstitutionDashboard() {
         </div>
       )}
 
-      {activeTab === 'settings' && <AccountSecurityPanel institutionId={instId} />}
+      {activeTab === 'settings' && (
+        <div className="space-y-6">
+          {isInstAdmin && (
+            <div className="card p-6 space-y-5">
+              <div>
+                <h2 className="font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                  <Sliders className="h-4 w-4 text-royal-600" /> Delegation &amp; Role Permissions
+                </h2>
+                <p className="mt-1 text-xs text-slate-500">
+                  Customize how your institution delegates course allocation, staff onboarding, and result review across roles.
+                </p>
+              </div>
+
+              <div>
+                <p className="text-xs font-semibold uppercase text-slate-500 mb-2">
+                  Who can allocate {struct.course_plural.toLowerCase()} to lecturers / teachers?
+                </p>
+                <div className="grid sm:grid-cols-2 gap-2 text-sm">
+                  {[
+                    { role: 'institution_admin', label: 'Institution Admin / Principal' },
+                    { role: 'hod', label: 'Head of Department (HOD)' },
+                    { role: 'exam_officer', label: 'Exam Officer / Deputy Principal' },
+                    { role: 'registrar', label: 'Registrar' },
+                  ].map((item) => {
+                    const checked = delegationDraft.course_allocation_roles.includes(item.role);
+                    return (
+                      <label key={item.role} className="flex items-center gap-2 rounded-lg border border-slate-200 dark:border-slate-800 px-3 py-2 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={(e) => {
+                            const next = e.target.checked
+                              ? Array.from(new Set([...delegationDraft.course_allocation_roles, item.role]))
+                              : delegationDraft.course_allocation_roles.filter((r: string) => r !== item.role);
+                            setDelegationDraft({ ...delegationDraft, course_allocation_roles: next });
+                          }}
+                        />
+                        <span>{item.label}</span>
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="space-y-2 text-sm">
+                <p className="text-xs font-semibold uppercase text-slate-500">Delegated Staff Creation &amp; Result Review</p>
+                <label className="flex items-center gap-2 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={delegationDraft.registrar_can_create_staff}
+                    onChange={(e) => setDelegationDraft({ ...delegationDraft, registrar_can_create_staff: e.target.checked })}
+                  />
+                  <span>Registrar can create HODs, Exam Officers, and Lecturers</span>
+                </label>
+                <label className="flex items-center gap-2 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={delegationDraft.hod_can_create_lecturers}
+                    onChange={(e) => setDelegationDraft({ ...delegationDraft, hod_can_create_lecturers: e.target.checked })}
+                  />
+                  <span>Heads of Department (HODs) can create Lecturers / Teachers</span>
+                </label>
+                <label className="flex items-center gap-2 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={delegationDraft.exam_officer_can_create_lecturers}
+                    onChange={(e) => setDelegationDraft({ ...delegationDraft, exam_officer_can_create_lecturers: e.target.checked })}
+                  />
+                  <span>Exam Officer / Deputy Principal can create Lecturers / Teachers</span>
+                </label>
+                <label className="flex items-center gap-2 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={delegationDraft.hod_can_review_results}
+                    onChange={(e) => setDelegationDraft({ ...delegationDraft, hod_can_review_results: e.target.checked })}
+                  />
+                  <span>Heads of Department (HODs) can review submitted results</span>
+                </label>
+              </div>
+
+              <div>
+                <button
+                  type="button"
+                  className="btn-primary text-xs"
+                  onClick={async () => {
+                    try {
+                      await apiRequest(`/institutions/${instId}`, {
+                        method: 'PATCH',
+                        body: JSON.stringify({ settings_json: { delegation_policy: delegationDraft } }),
+                      });
+                      qc.invalidateQueries({ queryKey: ['my-institutions'] });
+                      notify('Delegation & role permissions updated.');
+                    } catch (err: any) {
+                      notify(err.message);
+                    }
+                  }}
+                >
+                  Save Delegation Policy
+                </button>
+              </div>
+            </div>
+          )}
+          <AccountSecurityPanel institutionId={instId} />
+        </div>
+      )}
     </DashboardShell>
   );
 }

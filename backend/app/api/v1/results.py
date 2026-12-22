@@ -479,10 +479,6 @@ def approve_result_registrar(
     r = db.query(AcademicResult).filter(AcademicResult.id == result_id, AcademicResult.institution_id == institution_id).first()
     if not r:
         raise HTTPException(status_code=404, detail="Result not found.")
-    if membership and membership.role == "hod" and membership.department_id:
-        course = db.get(Course, r.course_id)
-        if not course or course.department_id != membership.department_id:
-            raise HTTPException(status_code=403, detail="HOD can only review results in their assigned department.")
     r.status = "registrar_approved"
     r.approved_by_registrar = user.id
     record_audit_log(
@@ -524,10 +520,6 @@ def publish_results(
     now = datetime.now(timezone.utc)
     notified_students: set[str] = set()
     for r in rows:
-        if membership and membership.role == "hod" and membership.department_id:
-            course = db.get(Course, r.course_id)
-            if not course or course.department_id != membership.department_id:
-                continue
         r.status = "published"
         r.published_at = now
         notified_students.add(r.student_id)

@@ -501,13 +501,19 @@ def test_platform_admin_delete_institution(client):
     inst_hdr = _auth(inst_admin["access_token"])
 
     created = client.post(
-        "/api/v1/institutions/register",
+        "/api/v1/institutions",
         json={
             "name": "Disposable Test College",
             "category": "College",
             "country": "United Kingdom",
+            "state_region": "London",
+            "city": "London",
+            "address": "10 College Way",
             "official_email": "info@disposable.edu",
+            "phone": "+44 20 7946 0000",
             "accreditation_number": "DISP-001",
+            "rep_name": "Test Admin",
+            "rep_designation": "Principal",
         },
         headers=inst_hdr,
     )

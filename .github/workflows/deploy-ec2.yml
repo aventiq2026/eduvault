@@ -20,15 +20,22 @@ jobs:
           EC2_USER: ${{ secrets.EC2_USER || 'ubuntu' }}
           EC2_SSH_KEY: ${{ secrets.EC2_SSH_KEY }}
         run: |
+          EC2_HOST="$(printf '%s' "$EC2_HOST" | tr -d '\r\n ')"
+          EC2_USER="$(printf '%s' "$EC2_USER" | tr -d '\r\n ')"
           if [ -z "$EC2_HOST" ] || [ -z "$EC2_SSH_KEY" ]; then
             echo "EC2_HOST or EC2_SSH_KEY secret is not set; skipping deploy."
             exit 0
           fi
           mkdir -p ~/.ssh
-          printf '%s\n' "$EC2_SSH_KEY" > ~/.ssh/ec2_key.pem
+          chmod 700 ~/.ssh
+          printf '%s\n' "$EC2_SSH_KEY" | tr -d '\r' > ~/.ssh/ec2_key.pem
           chmod 600 ~/.ssh/ec2_key.pem
+          if ! ssh-keygen -y -f ~/.ssh/ec2_key.pem >/dev/null 2>&1; then
+            echo "EC2_SSH_KEY is not a valid unencrypted OpenSSH/PEM private key." >&2
+            exit 1
+          fi
           ssh-keyscan -H "$EC2_HOST" >> ~/.ssh/known_hosts 2>/dev/null || true
-          ssh -i ~/.ssh/ec2_key.pem -o StrictHostKeyChecking=no "$EC2_USER@$EC2_HOST" '
+          ssh -i ~/.ssh/ec2_key.pem -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=no "$EC2_USER@$EC2_HOST" '
             set -e
             REPO_DIR=""
             for d in "$HOME/eduvault" "$HOME/EDUVAULT" "/opt/eduvault"; do

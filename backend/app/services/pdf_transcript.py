@@ -25,12 +25,13 @@ def generate_transcript_pdf(
     document_ref: str,
     verification_code: str,
     document_hash: str,
-    output_path: Path,
+    output_path: Path | None = None,
     template_style: str = "international",
     signing_key_id: str | None = None,
 ) -> bytes:
     """Generate a professionally formatted, institution-branded, QR-embedded official PDF transcript."""
-    output_path.parent.mkdir(parents=True, exist_ok=True)
+    if output_path is not None:
+        output_path.parent.mkdir(parents=True, exist_ok=True)
     buffer = io.BytesIO()
     inst = payload.get("institution", {})
     student = payload.get("student", {})
@@ -237,13 +238,15 @@ def generate_transcript_pdf(
 
     doc.build(elements)
     pdf_bytes = buffer.getvalue()
-    output_path.write_bytes(pdf_bytes)
+    if output_path is not None:
+        output_path.write_bytes(pdf_bytes)
     return pdf_bytes
 
 
-def generate_simple_document_pdf(title: str, subtitle: str, rows: list[tuple[str, str]], output_path: Path) -> bytes:
+def generate_simple_document_pdf(title: str, subtitle: str, rows: list[tuple[str, str]], output_path: Path | None = None) -> bytes:
     """Generate signed PDF receipts, invoices, or verification reports."""
-    output_path.parent.mkdir(parents=True, exist_ok=True)
+    if output_path is not None:
+        output_path.parent.mkdir(parents=True, exist_ok=True)
     buf = io.BytesIO()
     doc = SimpleDocTemplate(buf, pagesize=A4, leftMargin=18 * mm, rightMargin=18 * mm, topMargin=18 * mm, bottomMargin=18 * mm)
     styles = getSampleStyleSheet()
@@ -271,5 +274,6 @@ def generate_simple_document_pdf(title: str, subtitle: str, rows: list[tuple[str
     elems.append(tbl)
     doc.build(elems)
     data = buf.getvalue()
-    output_path.write_bytes(data)
+    if output_path is not None:
+        output_path.write_bytes(data)
     return data

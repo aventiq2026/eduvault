@@ -351,7 +351,8 @@ def download_invoice_pdf(payment_id: str, user: User = Depends(get_current_user)
     p = db.get(Payment, payment_id)
     if not p or (p.user_id != user.id and user.role not in {"super_admin", "finance_officer"}):
         raise HTTPException(status_code=404, detail="Invoice not found.")
-    out_path = settings.storage_path / "invoices" / f"{p.invoice_number}.pdf"
+    from app.services.storage import storage
+
     pdf_bytes = generate_simple_document_pdf(
         title=f"EDUVAULT Official Invoice — {p.invoice_number}",
         subtitle=f"Payment Status: {p.status.upper()}",
@@ -362,8 +363,8 @@ def download_invoice_pdf(payment_id: str, user: User = Depends(get_current_user)
             ("Gateway & Reference", f"{p.provider.upper()} • {p.provider_reference}"),
             ("Paid At", p.paid_at.isoformat() if p.paid_at else "Pending"),
         ],
-        output_path=out_path,
     )
+    storage.save_bytes(f"invoices/{p.invoice_number}.pdf", pdf_bytes, content_type="application/pdf")
     return Response(
         content=pdf_bytes,
         media_type="application/pdf",

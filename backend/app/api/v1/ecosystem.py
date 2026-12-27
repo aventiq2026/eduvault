@@ -280,7 +280,8 @@ def export_institution_report(
             headers={"Content-Disposition": f'attachment; filename="{inst.slug}_results.xlsx"'},
         )
     if fmt == "pdf":
-        out_path = settings.storage_path / "reports" / f"{inst.slug}_summary.pdf"
+        from app.services.storage import storage
+
         pdf_bytes = generate_simple_document_pdf(
             title=f"{inst.name} — Institutional Academic Summary",
             subtitle=f"Generated {datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M UTC')}",
@@ -290,8 +291,8 @@ def export_institution_report(
                 ("Total Result Rows Exported", str(len(data_rows))),
                 ("Published Results", str(sum(1 for r, _ in rows if r.status == "published"))),
             ],
-            output_path=out_path,
         )
+        storage.save_bytes(f"reports/{inst.slug}_summary.pdf", pdf_bytes, content_type="application/pdf")
         return Response(
             content=pdf_bytes,
             media_type="application/pdf",

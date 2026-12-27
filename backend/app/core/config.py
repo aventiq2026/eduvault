@@ -63,6 +63,16 @@ class Settings(BaseSettings):
         path.mkdir(parents=True, exist_ok=True)
         return path
 
+    def validate_production_settings(self) -> None:
+        if (self.APP_ENV or "").strip().lower() != "production":
+            return
+        if "change-in-production" in self.JWT_SECRET_KEY or self.JWT_SECRET_KEY.startswith("replace-with-") or len(self.JWT_SECRET_KEY) < 32:
+            raise RuntimeError("JWT_SECRET_KEY must be set to a strong 32+ char secret in production.")
+        if "change-me" in self.KEY_ENCRYPTION_MASTER_SECRET or self.KEY_ENCRYPTION_MASTER_SECRET.startswith("replace-with-"):
+            raise RuntimeError("KEY_ENCRYPTION_MASTER_SECRET must be set to a secure secret in production.")
+        if (self.STORAGE_BACKEND or "").strip().lower() == "s3" and not self.AWS_S3_BUCKET.strip():
+            raise RuntimeError("AWS_S3_BUCKET must be configured when STORAGE_BACKEND='s3'.")
+
 
 @lru_cache
 def get_settings() -> Settings:

@@ -1,8 +1,7 @@
 import secrets
 from datetime import datetime, timedelta, timezone
-from pathlib import Path
 from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile, status
-from fastapi.responses import FileResponse, Response
+from fastapi.responses import Response
 from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy.orm import Session
 from app.api.v1.portals import _build_student_academic_summary
@@ -19,6 +18,7 @@ from app.models.user import AuditLog, InstitutionMembership, User
 from app.services.billing_service import create_checkout
 from app.services.currency import localize_usd_amount
 from app.services.pdf_transcript import generate_simple_document_pdf, generate_transcript_pdf
+from app.services.storage import storage
 
 router = APIRouter(tags=["Transcripts, Credentials & Verification"])
 
@@ -356,7 +356,6 @@ def issue_transcript_credential(
     sig_b64 = sign_hash(doc_hash, signing_key.encrypted_private_key)
 
     verification_url = f"{settings.FRONTEND_URL}/verify/{verif_code}"
-    pdf_path = settings.storage_path / "transcripts" / f"{doc_ref}.pdf"
     template_style = str((inst.settings_json or {}).get("transcript_template", "international"))
     pdf_bytes = generate_transcript_pdf(
         payload=canonical_payload,
@@ -364,10 +363,10 @@ def issue_transcript_credential(
         document_ref=doc_ref,
         verification_code=verif_code,
         document_hash=doc_hash,
-        output_path=pdf_path,
         template_style=template_style,
         signing_key_id=signing_key.key_id,
     )
+    pdf_storage_ref = storage.save_bytes(f"transcripts/{doc_ref}.pdf", pdf_bytes, content_type="application/pdf")
     pdf_sha256 = sha256_bytes(pdf_bytes)
     chain_tx = blockchain_anchor.anchor_credential(verif_code, doc_hash)
 
@@ -382,7 +381,7 @@ def issue_transcript_credential(
         pdf_sha256=pdf_sha256,
         signature_b64=sig_b64,
         signing_key_id=signing_key.key_id,
-        pdf_storage_path=str(pdf_path),
+        pdf_storage_path=pdf_storage_ref,
         version=1,
         status="valid",
         issued_by=user.id,
@@ -594,9 +593,9 @@ def download_credential_pdf(
     else:
         raise HTTPException(status_code=401, detail="Authorization is required to download this document.")
 
-    path = Path(cred.pdf_storage_path)
-    if not path.exists():
+    if not storage.exists(cred.pdf_storage_path):
         raise HTTPException(status_code=404, detail="Stored PDF file is unavailable.")
+    pdf_bytes = storage.read_bytes(cred.pdf_storage_path)
     record_audit_log(
         db,
         action="credential.pdf_downloaded",
@@ -608,7 +607,11 @@ def download_credential_pdf(
         details={"via": "signed_link" if dl else "share_token"},
     )
     db.commit()
-    return FileResponse(path, media_type="application/pdf", filename=f"{cred.document_ref}.pdf")
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="{cred.document_ref}.pdf"'},
+    )
 
 
 @router.post("/credentials/{credential_id}/revoke")
@@ -815,7 +818,6 @@ def download_verification_report_pdf(request_id: str, user: User = Depends(get_c
 
     inst = db.get(Institution, vr.institution_id)
     rep = vr.report_json or {}
-    out_path = settings.storage_path / "reports" / f"verif_{vr.id}.pdf"
     pdf_bytes = generate_simple_document_pdf(
         title="EDUVAULT Official Academic Verification Report",
         subtitle=f"Request ID: {vr.id}",
@@ -828,8 +830,8 @@ def download_verification_report_pdf(request_id: str, user: User = Depends(get_c
             ("Cryptographic Outcome", str(rep.get("outcome", "PENDING"))),
             ("Registrar Notes", str(rep.get("institution_officer_notes") or "Verified")),
         ],
-        output_path=out_path,
     )
+    storage.save_bytes(f"reports/verif_{vr.id}.pdf", pdf_bytes, content_type="application/pdf")
     return Response(
         content=pdf_bytes,
         media_type="application/pdf",

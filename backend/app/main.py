@@ -11,6 +11,7 @@ import app.models  # noqa: F401 - register all ORM models
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
+    settings.validate_production_settings()
     Base.metadata.create_all(bind=engine)
     # Lightweight column check for existing SQLite dev databases
     try:

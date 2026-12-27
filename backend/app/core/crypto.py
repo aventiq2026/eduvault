@@ -1,8 +1,10 @@
 import base64
 import hashlib
 import json
+import logging
 import secrets
 from typing import Any
+import httpx
 from cryptography.fernet import Fernet
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey, Ed25519PublicKey
@@ -72,6 +74,9 @@ def verify_signature(document_hash: str, signature_b64: str, public_key_pem: str
         return False
 
 
+logger = logging.getLogger(__name__)
+
+
 class BlockchainAnchorService:
     """Optional modular blockchain anchoring interface (Hyperledger Fabric compatible).
     Stores only cryptographic hashes and credential identifiers — never PII.
@@ -80,7 +85,26 @@ class BlockchainAnchorService:
     def anchor_credential(self, verification_code: str, document_hash: str) -> str | None:
         if not settings.BLOCKCHAIN_ANCHOR_ENABLED:
             return None
-        # Deterministic anchor reference placeholder when gateway is configured
+
+        gateway_url = (settings.HYPERLEDGER_GATEWAY_URL or "").strip().rstrip("/")
+        if gateway_url:
+            try:
+                resp = httpx.post(
+                    f"{gateway_url}/anchor",
+                    json={"verification_code": verification_code, "document_hash": document_hash},
+                    timeout=5.0,
+                )
+                resp.raise_for_status()
+                body = resp.json()
+                tx_ref = body.get("tx_id") or body.get("transaction_id") or body.get("tx_ref")
+                if tx_ref:
+                    return str(tx_ref)
+            except Exception as exc:
+                logger.warning("Blockchain anchor gateway request failed: %s", exc)
+                if settings.APP_ENV.lower() == "production":
+                    return None
+
+        # Deterministic local/dev anchor reference when gateway URL is not configured
         anchor_digest = hashlib.sha256(f"{verification_code}:{document_hash}".encode("utf-8")).hexdigest()[:24]
         return f"hlf-tx-{anchor_digest}"
 

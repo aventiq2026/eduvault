@@ -14,6 +14,7 @@ from app.models.institution import GradingScheme, Institution, InstitutionSignin
 from app.models.user import InstitutionMembership, User
 from app.services.currency import currency_for_country
 from app.services.grading import DEFAULT_GLOBAL_4_SCALE
+from app.services.storage import storage
 
 router = APIRouter(prefix="/institutions", tags=["Institutions"])
 
@@ -770,9 +771,11 @@ async def upload_institution_asset(
         raise HTTPException(status_code=400, detail="File header does not match declared file extension.")
 
     safe_name = f"{kind}_{secrets.token_hex(8)}{ext}"
-    dest = settings.storage_path / "institutions" / institution_id / safe_name
-    dest.parent.mkdir(parents=True, exist_ok=True)
-    dest.write_bytes(raw)
+    storage.save_bytes(
+        f"institutions/{institution_id}/{safe_name}",
+        raw,
+        content_type=file.content_type or "application/octet-stream",
+    )
 
     asset_ref = f"/storage/institutions/{institution_id}/{safe_name}"
     if kind == "logo":

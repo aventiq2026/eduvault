@@ -32,7 +32,7 @@ jobs:
         with:
           flutter-version: "3.27.0"
           channel: "stable"
-      - run: flutter create --platforms=android,ios .
+      - run: flutter create --org online.aventiqtech --platforms=android,ios .
       - name: Upgrade Android Gradle Plugin, Gradle wrapper, and Kotlin
         run: |
           sed -i 's/id "com.android.application" version "[^"]*"/id "com.android.application" version "8.7.0"/' android/settings.gradle
@@ -46,7 +46,6 @@ jobs:
           sed -i -E 's/ndkVersion *=? *flutter\.ndkVersion/ndkVersion = "27.0.12077973"/' "$GRADLE_FILE"
           sed -i -E 's/minSdk(Version)? *=? *flutter\.minSdkVersion/minSdk = 23/' "$GRADLE_FILE"
           find android/app/src/main -name "MainActivity.kt" -exec sed -i 's/FlutterActivity/FlutterFragmentActivity/g' {} \;
-          sed -i 's/<application/<application android:usesCleartextTraffic="true"/' android/app/src/main/AndroidManifest.xml
           sed -i 's/android:label="[^"]*"/android:label="EDUVAULT"/' android/app/src/main/AndroidManifest.xml
           echo "--- $GRADLE_FILE ---"
           grep -nE "compileSdk|ndkVersion|minSdk|targetSdk" "$GRADLE_FILE"

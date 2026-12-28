@@ -144,6 +144,15 @@ def register(payload: RegisterRequest, request: Request, db: Session = Depends(g
             if not exists:
                 db.add(InstitutionMembership(user_id=user.id, institution_id=stu.institution_id, role="student"))
 
+    verify_token = create_scoped_token("email_verify", user.email, user.id, minutes=60 * 24)
+    notify_user(
+        db,
+        user_id=user.id,
+        title="Welcome to EDUVAULT — Verify Your Email",
+        message=f"Welcome to {settings.APP_NAME}! Confirm your email address within 24 hours: {settings.FRONTEND_URL}/verify-email?token={verify_token}",
+        category="security",
+    )
+
     tokens = _issue_token_pair(db, user, request)
     record_audit_log(
         db,

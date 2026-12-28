@@ -45,7 +45,7 @@ class BrandLogo extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               Text(
-                'EDUVAULT',
+                'EduRec',
                 style: TextStyle(
                   fontSize: size * 0.45,
                   fontWeight: FontWeight.w800,

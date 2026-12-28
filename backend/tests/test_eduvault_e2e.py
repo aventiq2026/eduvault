@@ -34,7 +34,7 @@ def test_health_and_branding(client):
 
     b = client.get("/api/v1/branding")
     assert b.status_code == 200
-    assert b.json()["app_name"] == "EDUVAULT"
+    assert b.json()["app_name"] == "EduRec"
 
 
 def test_auth_refresh_rotation_and_mfa(client):

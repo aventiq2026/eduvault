@@ -38,7 +38,7 @@ String tr(WidgetRef ref, String key) {
 
 const Map<String, Map<String, String>> _translations = {
   'en': {
-    'app_name': 'EDUVAULT',
+    'app_name': 'EduRec',
     'tagline': 'Your Academic Records. Securely Stored. Accessible Anywhere.',
     'nav_home': 'Overview',
     'nav_transcripts': 'Transcripts',
@@ -51,7 +51,7 @@ const Map<String, Map<String, String>> _translations = {
     'sign_out': 'Sign Out',
   },
   'fr': {
-    'app_name': 'EDUVAULT',
+    'app_name': 'EduRec',
     'tagline': 'Vos dossiers académiques. Stockés en sécurité. Accessibles partout.',
     'nav_home': 'Aperçu',
     'nav_transcripts': 'Relevés',
@@ -64,7 +64,7 @@ const Map<String, Map<String, String>> _translations = {
     'sign_out': 'Déconnexion',
   },
   'es': {
-    'app_name': 'EDUVAULT',
+    'app_name': 'EduRec',
     'tagline': 'Tus expedientes académicos. Seguros. Accesibles en cualquier lugar.',
     'nav_home': 'Resumen',
     'nav_transcripts': 'Certificados',
@@ -77,7 +77,7 @@ const Map<String, Map<String, String>> _translations = {
     'sign_out': 'Cerrar sesión',
   },
   'ar': {
-    'app_name': 'EDUVAULT',
+    'app_name': 'EduRec',
     'tagline': 'سجلاتك الأكاديمية. محفوظة بأمان. متاحة في أي مكان.',
     'nav_home': 'نظرة عامة',
     'nav_transcripts': 'السجلات',

@@ -82,7 +82,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const GradientHeadline('Join EDUVAULT', fontSize: 30),
+              const GradientHeadline('Join EduRec', fontSize: 30),
               const SizedBox(height: 6),
               Text(
                 'Create your student or guardian portal',

@@ -17,7 +17,7 @@ export function Navbar() {
             <ShieldCheck className="h-5 w-5" />
           </div>
           <div>
-            <span className="text-lg font-extrabold tracking-tight text-navy-900 dark:text-white">EDUVAULT</span>
+            <span className="text-lg font-extrabold tracking-tight text-navy-900 dark:text-white">EduRec</span>
             <span className="hidden sm:block text-[10px] font-medium uppercase tracking-widest text-slate-500 dark:text-slate-400">
               {t('brandTag')}
             </span>

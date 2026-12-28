@@ -148,7 +148,7 @@ def register(payload: RegisterRequest, request: Request, db: Session = Depends(g
     notify_user(
         db,
         user_id=user.id,
-        title="Welcome to EDUVAULT — Verify Your Email",
+        title=f"Welcome to {settings.APP_NAME} — Verify Your Email",
         message=f"Welcome to {settings.APP_NAME}! Confirm your email address within 24 hours: {settings.FRONTEND_URL}/verify-email?token={verify_token}",
         category="security",
     )

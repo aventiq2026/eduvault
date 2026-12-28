@@ -89,7 +89,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
         return;
       }
       final authenticated = await _localAuth.authenticate(
-        localizedReason: 'Authenticate to access your EDUVAULT academic records',
+        localizedReason: 'Authenticate to access your EduRec academic records',
       );
       if (!authenticated || !mounted) return;
 
@@ -126,7 +126,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   const GradientHeadline('Welcome Back', fontSize: 34),
                   const SizedBox(height: 6),
                   Text(
-                    'Sign in to access your EDUVAULT portal',
+                    'Sign in to access your EduRec portal',
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       color: Theme.of(context).colorScheme.onSurfaceVariant,

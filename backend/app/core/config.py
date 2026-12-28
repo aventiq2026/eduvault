@@ -4,7 +4,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
-    APP_NAME: str = "EDUVAULT"
+    APP_NAME: str = "EduRec"
     APP_TAGLINE: str = "Your Academic Records. Securely Stored. Accessible Anywhere."
     APP_ENV: str = "development"
     DEBUG: bool = True
@@ -52,7 +52,7 @@ class Settings(BaseSettings):
     SMTP_USER: str = ""
     SMTP_PASSWORD: str = ""
     SMTP_FROM_EMAIL: str = "noreply@eduvault.org"
-    SMTP_FROM_NAME: str = "EDUVAULT"
+    SMTP_FROM_NAME: str = "EduRec"
     SMTP_USE_TLS: bool = True
     SMTP_USE_SSL: bool = False
 

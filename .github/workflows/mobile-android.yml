@@ -46,7 +46,7 @@ jobs:
           sed -i -E 's/ndkVersion *=? *flutter\.ndkVersion/ndkVersion = "27.0.12077973"/' "$GRADLE_FILE"
           sed -i -E 's/minSdk(Version)? *=? *flutter\.minSdkVersion/minSdk = 23/' "$GRADLE_FILE"
           find android/app/src/main -name "MainActivity.kt" -exec sed -i 's/FlutterActivity/FlutterFragmentActivity/g' {} \;
-          sed -i 's/android:label="[^"]*"/android:label="EDUVAULT"/' android/app/src/main/AndroidManifest.xml
+          sed -i 's/android:label="[^"]*"/android:label="EduRec"/' android/app/src/main/AndroidManifest.xml
           echo "--- $GRADLE_FILE ---"
           grep -nE "compileSdk|ndkVersion|minSdk|targetSdk" "$GRADLE_FILE"
           find android/app/src/main -name "MainActivity.kt" -exec cat {} \;

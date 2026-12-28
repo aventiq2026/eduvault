@@ -91,9 +91,8 @@ jobs:
           groovy = Path("android/app/build.gradle")
           if kts.exists():
               text = kts.read_text()
-              header = (
-                  "import java.util.Properties\n"
-                  "import java.io.FileInputStream\n\n"
+              imports = "import java.util.Properties\nimport java.io.FileInputStream\n\n"
+              props_block = (
                   "val keystoreProperties = Properties()\n"
                   "val keystorePropertiesFile = rootProject.file(\"key.properties\")\n"
                   "if (keystorePropertiesFile.exists()) {\n"
@@ -110,13 +109,14 @@ jobs:
                   "        }\n"
                   "    }\n"
               )
-              text = header + text
+              text = imports + text
+              text = text.replace("android {", props_block + "android {", 1)
               text = text.replace("buildTypes {", signing_block + "    buildTypes {", 1)
               text = text.replace("signingConfig = signingConfigs.getByName(\"debug\")", "signingConfig = signingConfigs.getByName(\"release\")")
               kts.write_text(text)
           elif groovy.exists():
               text = groovy.read_text()
-              header = (
+              props_block = (
                   "def keystoreProperties = new Properties()\n"
                   "def keystorePropertiesFile = rootProject.file('key.properties')\n"
                   "if (keystorePropertiesFile.exists()) {\n"
@@ -133,7 +133,7 @@ jobs:
                   "        }\n"
                   "    }\n"
               )
-              text = header + text
+              text = text.replace("android {", props_block + "android {", 1)
               text = text.replace("buildTypes {", signing_block + "    buildTypes {", 1)
               text = text.replace("signingConfig signingConfigs.debug", "signingConfig signingConfigs.release")
               text = text.replace("signingConfig = signingConfigs.getByName(\"debug\")", "signingConfig = signingConfigs.release")

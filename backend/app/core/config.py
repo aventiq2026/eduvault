@@ -46,6 +46,16 @@ class Settings(BaseSettings):
     ASSISTANT_API_KEY: str = ""
     ASSISTANT_MODEL: str = ""
 
+    # Email / SMTP Delivery (leave SMTP_HOST blank in dev/test to skip outbound email)
+    SMTP_HOST: str = ""
+    SMTP_PORT: int = 587
+    SMTP_USER: str = ""
+    SMTP_PASSWORD: str = ""
+    SMTP_FROM_EMAIL: str = "noreply@eduvault.org"
+    SMTP_FROM_NAME: str = "EDUVAULT"
+    SMTP_USE_TLS: bool = True
+    SMTP_USE_SSL: bool = False
+
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",

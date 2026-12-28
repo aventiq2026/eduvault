@@ -66,6 +66,7 @@ jobs:
           name: eduvault-android-apk
           path: apps/mobile/build/app/outputs/flutter-apk/app-release.apk
       - name: Configure release signing & build Play Store AAB
+        id: build_aab
         env:
           KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -143,8 +144,9 @@ jobs:
           else
             flutter build appbundle --release
           fi
+          echo "AAB_BUILT=true" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
-        if: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
+        if: steps.build_aab.outputs.AAB_BUILT == 'true'
         with:
           name: eduvault-android-aab
           path: apps/mobile/build/app/outputs/bundle/release/app-release.aab

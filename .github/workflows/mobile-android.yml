@@ -43,6 +43,7 @@ jobs:
           GRADLE_FILE=android/app/build.gradle
           [ -f "$GRADLE_FILE" ] || GRADLE_FILE=android/app/build.gradle.kts
           sed -i -E 's/compileSdk(Version)? *=? *flutter\.compileSdkVersion/compileSdk = 36/' "$GRADLE_FILE"
+          sed -i -E 's/targetSdk(Version)? *=? *flutter\.targetSdkVersion/targetSdk = 36/' "$GRADLE_FILE"
           sed -i -E 's/ndkVersion *=? *flutter\.ndkVersion/ndkVersion = "27.0.12077973"/' "$GRADLE_FILE"
           sed -i -E 's/minSdk(Version)? *=? *flutter\.minSdkVersion/minSdk = 24/' "$GRADLE_FILE"
           find android/app/src/main -name "MainActivity.kt" -exec sed -i 's/FlutterActivity/FlutterFragmentActivity/g' {} \;

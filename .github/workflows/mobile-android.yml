@@ -44,7 +44,7 @@ jobs:
           [ -f "$GRADLE_FILE" ] || GRADLE_FILE=android/app/build.gradle.kts
           sed -i -E 's/compileSdk(Version)? *=? *flutter\.compileSdkVersion/compileSdk = 36/' "$GRADLE_FILE"
           sed -i -E 's/ndkVersion *=? *flutter\.ndkVersion/ndkVersion = "27.0.12077973"/' "$GRADLE_FILE"
-          sed -i -E 's/minSdk(Version)? *=? *flutter\.minSdkVersion/minSdk = 23/' "$GRADLE_FILE"
+          sed -i -E 's/minSdk(Version)? *=? *flutter\.minSdkVersion/minSdk = 24/' "$GRADLE_FILE"
           find android/app/src/main -name "MainActivity.kt" -exec sed -i 's/FlutterActivity/FlutterFragmentActivity/g' {} \;
           sed -i 's/android:label="[^"]*"/android:label="EduRec"/' android/app/src/main/AndroidManifest.xml
           echo "--- $GRADLE_FILE ---"
@@ -84,6 +84,7 @@ jobs:
           storeFile=upload-keystore.jks
           EOF
           python3 - <<'PY'
+          import re
           from pathlib import Path
 
           kts = Path("android/app/build.gradle.kts")
@@ -111,7 +112,8 @@ jobs:
               text = imports + text
               text = text.replace("android {", props_block + "android {", 1)
               text = text.replace("buildTypes {", signing_block + "    buildTypes {", 1)
-              text = text.replace("signingConfig = signingConfigs.getByName(\"debug\")", "signingConfig = signingConfigs.getByName(\"release\")")
+              text = re.sub(r'signingConfigs\.getByName\(["\']debug["\']\)', 'signingConfigs.getByName("release")', text)
+              text = re.sub(r'signingConfigs\.debug\b', 'signingConfigs.getByName("release")', text)
               kts.write_text(text)
           elif groovy.exists():
               text = groovy.read_text()
@@ -134,8 +136,8 @@ jobs:
               )
               text = text.replace("android {", props_block + "android {", 1)
               text = text.replace("buildTypes {", signing_block + "    buildTypes {", 1)
-              text = text.replace("signingConfig signingConfigs.debug", "signingConfig signingConfigs.release")
-              text = text.replace("signingConfig = signingConfigs.getByName(\"debug\")", "signingConfig = signingConfigs.release")
+              text = re.sub(r'signingConfigs\.getByName\(["\']debug["\']\)', 'signingConfigs.release', text)
+              text = re.sub(r'signingConfigs\.debug\b', 'signingConfigs.release', text)
               groovy.write_text(text)
           PY
           if [ -n "${{ github.event.inputs.api_url }}" ]; then

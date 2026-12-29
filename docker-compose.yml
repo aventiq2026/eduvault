@@ -33,7 +33,10 @@ services:
       dockerfile: infrastructure/docker/backend.Dockerfile
     container_name: eduvault-backend
     env_file:
-      - .env.example
+      - path: .env.example
+        required: true
+      - path: .env
+        required: false
     environment:
       DATABASE_URL: postgresql+psycopg2://eduvault:eduvault_dev_pass@postgres:5432/eduvault
       REDIS_URL: redis://redis:6379/0
@@ -56,7 +59,10 @@ services:
     container_name: eduvault-worker
     command: celery -A app.workers.celery_app worker --loglevel=info
     env_file:
-      - .env.example
+      - path: .env.example
+        required: true
+      - path: .env
+        required: false
     environment:
       DATABASE_URL: postgresql+psycopg2://eduvault:eduvault_dev_pass@postgres:5432/eduvault
       REDIS_URL: redis://redis:6379/0

@@ -379,24 +379,34 @@ def test_payment_checkout_and_hmac_webhook(client):
     assert ok.status_code == 200, ok.text
     assert ok.json()["status"] == "succeeded"
 
-    # Also test Stripe's real `t=<ts>,v1=<hex>` signature format
-    chk_s = client.post(
+    # Global fallback (US) routes to Flutterwave when Stripe is not configured; test Flutterwave verif-hash webhook
+    chk_f = client.post(
         "/api/v1/billing/checkout",
-        json={"plan_code": "inst_pro_test", "provider": "stripe", "country": "US", "institution_id": inst["id"]},
+        json={"plan_code": "inst_pro_test", "country": "US", "institution_id": inst["id"]},
         headers=hdr,
     ).json()
-    s_ref = chk_s["provider_reference"]
-    s_body = json.dumps(
+    assert chk_f["provider"] == "flutterwave"
+    f_ref = chk_f["provider_reference"]
+    f_body = json.dumps(
         {
-            "type": "checkout.session.completed",
-            "data": {"object": {"client_reference_id": s_ref, "payment_status": "paid", "amount_total": 29900, "currency": "usd"}},
+            "event": "charge.completed",
+            "data": {"tx_ref": f_ref, "status": "successful", "amount": 299.0, "currency": "USD"},
         }
     ).encode("utf-8")
+    f_ok = client.post(
+        "/api/v1/billing/webhooks/flutterwave",
+        content=f_body,
+        headers={"verif-hash": settings.FLUTTERWAVE_WEBHOOK_HASH},
+    )
+    assert f_ok.status_code == 200, f_ok.text
+    assert f_ok.json()["status"] == "succeeded"
+
+    # Also unit-check Stripe's `t=<ts>,v1=<hex>` signature verification helper
+    from app.services.payments import payment_gateway
+    s_body = b'{"type":"checkout.session.completed"}'
     ts = int(time.time())
     s_sig = hmac.new(settings.STRIPE_WEBHOOK_SECRET.encode("utf-8"), f"{ts}.".encode("utf-8") + s_body, hashlib.sha256).hexdigest()
-    s_ok = client.post("/api/v1/billing/webhooks/stripe", content=s_body, headers={"Stripe-Signature": f"t={ts},v1={s_sig}"})
-    assert s_ok.status_code == 200, s_ok.text
-    assert s_ok.json()["status"] == "succeeded"
+    assert payment_gateway.verify_webhook_signature("stripe", s_body, f"t={ts},v1={s_sig}") is True
 
     hist = client.get("/api/v1/billing/history", headers=hdr).json()
     assert len(hist["subscriptions"]) >= 1

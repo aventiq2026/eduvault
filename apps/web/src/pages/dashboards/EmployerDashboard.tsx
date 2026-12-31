@@ -23,6 +23,7 @@ export function EmployerDashboard() {
   const [verifCode, setVerifCode] = useState('');
   const [purpose, setPurpose] = useState('Pre-Employment Academic Verification');
   const [orgForm, setOrgForm] = useState({ name: '', org_type: 'employer', country: 'United States', official_email: '' });
+  const [checkingOutPlan, setCheckingOutPlan] = useState<string | null>(null);
   const [feedback, setFeedback] = useState('');
 
   const { data: orgs = [] } = useQuery<any[]>({
@@ -188,25 +189,33 @@ export function EmployerDashboard() {
                     </div>
                     <button
                       type="button"
+                      disabled={checkingOutPlan === p.code}
                       onClick={async () => {
-                        const res = await apiRequest('/billing/checkout', {
-                          method: 'POST',
-                          body: JSON.stringify({
-                            plan_code: p.code,
-                            organization_id: activeOrg.id,
-                            country: activeOrg.country,
-                            localize_currency: true,
-                          }),
-                        });
-                        if (res.mode === 'live' && res.checkout_url) {
-                          window.location.href = res.checkout_url;
-                        } else {
-                          navigate(`/billing/checkout?provider=${res.provider}&ref=${res.provider_reference}`);
+                        setCheckingOutPlan(p.code);
+                        try {
+                          const res = await apiRequest('/billing/checkout', {
+                            method: 'POST',
+                            body: JSON.stringify({
+                              plan_code: p.code,
+                              organization_id: activeOrg.id,
+                              country: activeOrg.country,
+                              localize_currency: true,
+                            }),
+                          });
+                          if (res.mode === 'live' && res.checkout_url) {
+                            window.location.href = res.checkout_url;
+                          } else {
+                            navigate(`/billing/checkout?provider=${res.provider}&ref=${res.provider_reference}`);
+                          }
+                        } catch (err: any) {
+                          setFeedback(err?.message || 'Unable to start payment checkout.');
+                        } finally {
+                          setCheckingOutPlan(null);
                         }
                       }}
-                      className="btn-primary mt-6"
+                      className="btn-primary mt-6 disabled:opacity-60"
                     >
-                      Select Plan ({p.display_currency || p.currency})
+                      {checkingOutPlan === p.code ? 'Starting checkout...' : `Select Plan (${p.display_currency || p.currency})`}
                     </button>
                   </div>
                 ))}

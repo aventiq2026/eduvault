@@ -191,6 +191,7 @@ export function InstitutionDashboard() {
 
   const [newKeyLabel, setNewKeyLabel] = useState('University SIS Sync');
   const [rawCreatedKey, setRawCreatedKey] = useState('');
+  const [checkingOutPlan, setCheckingOutPlan] = useState<string | null>(null);
 
   // Structure customizer state
   const [showStructCustomizer, setShowStructCustomizer] = useState(false);
@@ -2434,25 +2435,33 @@ export function InstitutionDashboard() {
                 </div>
                 <button
                   type="button"
+                  disabled={checkingOutPlan === p.code}
                   onClick={async () => {
-                    const res = await apiRequest('/billing/checkout', {
-                      method: 'POST',
-                      body: JSON.stringify({
-                        plan_code: p.code,
-                        institution_id: instId,
-                        country: activeInst.country,
-                        localize_currency: true,
-                      }),
-                    });
-                    if (res.mode === 'live' && res.checkout_url) {
-                      window.location.href = res.checkout_url;
-                    } else {
-                      navigate(`/billing/checkout?provider=${res.provider}&ref=${res.provider_reference}`);
+                    setCheckingOutPlan(p.code);
+                    try {
+                      const res = await apiRequest('/billing/checkout', {
+                        method: 'POST',
+                        body: JSON.stringify({
+                          plan_code: p.code,
+                          institution_id: instId,
+                          country: activeInst.country,
+                          localize_currency: true,
+                        }),
+                      });
+                      if (res.mode === 'live' && res.checkout_url) {
+                        window.location.href = res.checkout_url;
+                      } else {
+                        navigate(`/billing/checkout?provider=${res.provider}&ref=${res.provider_reference}`);
+                      }
+                    } catch (err: any) {
+                      notify(err?.message || 'Unable to start payment checkout.');
+                    } finally {
+                      setCheckingOutPlan(null);
                     }
                   }}
-                  className="btn-primary mt-6 w-full"
+                  className="btn-primary mt-6 w-full disabled:opacity-60"
                 >
-                  Subscribe ({p.display_currency || p.currency})
+                  {checkingOutPlan === p.code ? 'Starting checkout...' : `Subscribe (${p.display_currency || p.currency})`}
                 </button>
               </div>
             ))}

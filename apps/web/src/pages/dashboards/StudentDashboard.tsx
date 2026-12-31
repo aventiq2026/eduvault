@@ -454,14 +454,18 @@ export function StudentDashboard() {
                             <button
                               type="button"
                               onClick={async () => {
-                                const res = await apiRequest(`/transcripts/requests/${tr.id}/pay`, {
-                                  method: 'POST',
-                                  body: JSON.stringify({}),
-                                });
-                                if (res.mode === 'live' && res.checkout_url) {
-                                  window.location.href = res.checkout_url;
-                                } else {
-                                  navigate(`/billing/checkout?provider=${res.provider}&ref=${res.provider_reference}`);
+                                try {
+                                  const res = await apiRequest(`/transcripts/requests/${tr.id}/pay`, {
+                                    method: 'POST',
+                                    body: JSON.stringify({}),
+                                  });
+                                  if (res.mode === 'live' && res.checkout_url) {
+                                    window.location.href = res.checkout_url;
+                                  } else {
+                                    navigate(`/billing/checkout?provider=${res.provider}&ref=${res.provider_reference}`);
+                                  }
+                                } catch (err: any) {
+                                  notify(err?.message || 'Unable to start transcript payment.');
                                 }
                               }}
                               className="btn-primary text-xs py-1 px-2.5"

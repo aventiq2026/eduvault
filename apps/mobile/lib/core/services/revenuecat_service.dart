@@ -63,9 +63,9 @@ class RevenueCatService {
     if (!ok) {
       throw StateError('RevenueCat API key is not configured for this build.');
     }
-    final customerInfo = await Purchases.purchasePackage(package);
+    final result = await Purchases.purchase(PurchaseParams.package(package));
     await syncWithBackend();
-    return customerInfo;
+    return result.customerInfo;
   }
 
   Future<CustomerInfo> restorePurchases({String? appUserId}) async {

@@ -22,8 +22,13 @@ from app.core.security import (
 )
 from app.models.academic import Student
 from app.models.user import InstitutionMembership, RefreshToken, User
+from app.services.email_service import is_email_configured
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
+
+
+def _require_email_verification() -> bool:
+    return is_email_configured() and (settings.APP_ENV or "").strip().lower() != "test"
 
 SELF_REGISTER_ROLES = {"student", "parent", "employer", "verifying_org", "institution_admin"}
 
@@ -94,6 +99,7 @@ def _serialize_user(db: Session, user: User) -> dict:
         "country": user.country,
         "role": user.role,
         "is_active": user.is_active,
+        "is_verified": user.is_verified,
         "mfa_enabled": user.mfa_enabled,
         "preferred_theme": user.preferred_theme,
         "preferred_locale": user.preferred_locale,
@@ -121,6 +127,7 @@ def register(payload: RegisterRequest, request: Request, db: Session = Depends(g
     if db.query(User).filter(User.email == email).first():
         raise HTTPException(status_code=409, detail="An account with this email already exists.")
 
+    must_verify = _require_email_verification()
     user = User(
         email=email,
         password_hash=hash_password(payload.password),
@@ -128,6 +135,7 @@ def register(payload: RegisterRequest, request: Request, db: Session = Depends(g
         phone=payload.phone.strip() if payload.phone else None,
         country=payload.country.strip() if payload.country else None,
         role=role,
+        is_verified=not must_verify,
     )
     db.add(user)
     db.flush()
@@ -157,7 +165,6 @@ def register(payload: RegisterRequest, request: Request, db: Session = Depends(g
         category="security",
     )
 
-    tokens = _issue_token_pair(db, user, request)
     record_audit_log(
         db,
         action="auth.register",
@@ -165,10 +172,19 @@ def register(payload: RegisterRequest, request: Request, db: Session = Depends(g
         resource_id=user.id,
         actor_user_id=user.id,
         ip_address=get_client_ip(request),
-        details={"role": role},
+        details={"role": role, "verification_required": must_verify},
     )
+    if must_verify:
+        db.commit()
+        return {
+            "user": _serialize_user(db, user),
+            "verification_required": True,
+            "message": "Account created! Please check your email and click the verification link before signing in.",
+        }
+
+    tokens = _issue_token_pair(db, user, request)
     db.commit()
-    return {"user": _serialize_user(db, user), **tokens}
+    return {"user": _serialize_user(db, user), "verification_required": False, **tokens}
 
 
 @router.post("/login")
@@ -205,6 +221,11 @@ def login(payload: LoginRequest, request: Request, db: Session = Depends(get_db)
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid credentials.")
     if not user.is_active:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Account is deactivated.")
+    if _require_email_verification() and not user.is_verified:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Please verify your email address before signing in. Check your inbox for the verification link.",
+        )
     if user.mfa_enabled:
         if not payload.mfa_code or not user.mfa_secret or not verify_mfa_code(user.mfa_secret, payload.mfa_code):
             raise HTTPException(
@@ -400,6 +421,23 @@ def confirm_password_reset(payload: PasswordResetConfirmPayload, request: Reques
     )
     db.commit()
     return {"status": "password_updated"}
+
+
+@router.post("/email-verification/resend")
+def resend_email_verification(payload: PasswordResetRequestPayload, db: Session = Depends(get_db)):
+    email = payload.email.lower().strip()
+    user = db.query(User).filter(User.email == email).first()
+    if user and not user.is_verified:
+        token = create_scoped_token("email_verify", user.email, user.id, minutes=60 * 24)
+        notify_user(
+            db,
+            user_id=user.id,
+            title="Verify Your Email Address",
+            message=f"Confirm your email address within 24 hours: {settings.FRONTEND_URL}/verify-email?token={token}",
+            category="security",
+        )
+        db.commit()
+    return {"status": "If an unverified account exists for that email, a new verification link has been sent."}
 
 
 @router.post("/email-verification/send")

@@ -57,6 +57,21 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
         'role': _role,
       });
 
+      if (res.data['verification_required'] == true || res.data['access_token'] == null) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                res.data['message']?.toString() ??
+                    'Account created! Please verify your email link before signing in.',
+              ),
+            ),
+          );
+          context.go('/login');
+        }
+        return;
+      }
+
       final storage = ref.read(secureStorageProvider);
       await storage.write(key: 'eduvault_access_token', value: res.data['access_token']);
       await storage.write(key: 'eduvault_refresh_token', value: res.data['refresh_token']);

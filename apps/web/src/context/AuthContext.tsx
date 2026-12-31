@@ -15,6 +15,7 @@ export interface AuthUser {
   phone?: string;
   country?: string;
   role: string;
+  is_verified?: boolean;
   mfa_enabled: boolean;
   preferred_theme: 'light' | 'dark' | 'system';
   preferred_locale: string;
@@ -25,7 +26,7 @@ interface AuthContextValue {
   user: AuthUser | null;
   loading: boolean;
   login: (email: string, password: string, mfaCode?: string) => Promise<AuthUser>;
-  register: (data: { email: string; password: string; full_name: string; role: string; country?: string; phone?: string }) => Promise<AuthUser>;
+  register: (data: { email: string; password: string; full_name: string; role: string; country?: string; phone?: string }) => Promise<AuthUser & { verification_required?: boolean }>;
   logout: () => Promise<void>;
   refreshUser: () => Promise<void>;
 }
@@ -68,13 +69,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   const register = async (data: { email: string; password: string; full_name: string; role: string; country?: string; phone?: string }) => {
-    const res = await apiRequest<{ user: AuthUser; access_token: string; refresh_token: string }>('/auth/register', {
+    const res = await apiRequest<{ user: AuthUser; access_token?: string; refresh_token?: string; verification_required?: boolean }>('/auth/register', {
       method: 'POST',
       body: JSON.stringify(data),
     });
-    setAuthTokens(res.access_token, res.refresh_token);
-    setUser(res.user);
-    return res.user;
+    if (res.access_token && res.refresh_token) {
+      setAuthTokens(res.access_token, res.refresh_token);
+      setUser(res.user);
+    }
+    return { ...res.user, verification_required: res.verification_required };
   };
 
   const logout = async () => {

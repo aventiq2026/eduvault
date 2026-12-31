@@ -97,38 +97,6 @@ export function LoginPage() {
             </button>
           </form>
 
-          <div className="mt-6 pt-5 border-t border-slate-200 dark:border-slate-800">
-            <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-2.5">
-              Demo Accounts (Ordered by Institutional Hierarchy)
-            </p>
-            <div className="grid grid-cols-2 gap-1.5 text-xs">
-              {[
-                { label: '1. University Admin', email: 'admin@meridian.edu', pass: 'Institution123!' },
-                { label: '2. Exam Officer (Uni)', email: 'examofficer@meridian.edu', pass: 'ExamOfficer123!' },
-                { label: '3. Lecturer (Uni)', email: 'lecturer@meridian.edu', pass: 'Lecturer123!' },
-                { label: '4. Student (Uni)', email: 'student@meridian.edu', pass: 'Student123!' },
-                { label: 'School Principal', email: 'principal@royalcrest.edu', pass: 'Principal123!' },
-                { label: 'Exam Officer (School)', email: 'exams@royalcrest.edu', pass: 'ExamOfficer123!' },
-                { label: 'Parent / Guardian', email: 'parent@eduvault.org', pass: 'Parent123!' },
-                { label: 'Platform Super Admin', email: 'superadmin@eduvault.org', pass: 'SuperAdmin123!' },
-              ].map((acc) => (
-                <button
-                  key={acc.email}
-                  type="button"
-                  onClick={() => {
-                    setEmail(acc.email);
-                    setPassword(acc.pass);
-                    setError('');
-                  }}
-                  className="rounded-lg border border-slate-200 dark:border-slate-800 px-2.5 py-1.5 text-left hover:border-royal-500/60 hover:bg-royal-500/5 transition"
-                >
-                  <p className="font-bold text-slate-800 dark:text-slate-200 truncate">{acc.label}</p>
-                  <p className="font-mono text-[10px] text-slate-400 truncate">{acc.email}</p>
-                </button>
-              ))}
-            </div>
-          </div>
-
           <p className="mt-5 text-center text-sm text-slate-500">
             New to EDUVAULT?{' '}
             <Link to="/register" className="font-semibold text-royal-600 hover:underline">
@@ -181,6 +149,7 @@ export function RegisterPage() {
   const [phoneCodeIso, setPhoneCodeIso] = useState('GB');
   const [phoneLocal, setPhoneLocal] = useState('');
   const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
   const [loading, setLoading] = useState(false);
 
   const countryOptions = WORLD_COUNTRIES.map((c) => ({
@@ -211,6 +180,10 @@ export function RegisterPage() {
     try {
       const fullPhone = phoneLocal.trim() ? `${selectedDialCountry.dialCode} ${phoneLocal.trim()}` : undefined;
       const user = await register({ email, password, full_name: fullName, role, country, phone: fullPhone });
+      if (user.verification_required) {
+        setNotice('Account created! Please check your email and click the verification link before signing in.');
+        return;
+      }
       if (user.role === 'institution_admin') {
         navigate('/institution-onboarding');
       } else {
@@ -297,6 +270,14 @@ export function RegisterPage() {
             </div>
 
             {error && <p className="text-sm text-rose-600 dark:text-rose-400">{error}</p>}
+            {notice && (
+              <div className="rounded-lg border border-emerald-200 bg-emerald-50 dark:bg-emerald-950/40 dark:border-emerald-900 p-3 text-sm text-emerald-700 dark:text-emerald-300">
+                {notice}{' '}
+                <Link to="/login" className="font-semibold underline">
+                  Go to Sign In
+                </Link>
+              </div>
+            )}
 
             <button type="submit" disabled={loading} className="btn-primary w-full py-2.5">
               {loading ? 'Creating account...' : 'Continue'}

@@ -1,3 +1,4 @@
+import logging
 from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -8,20 +9,38 @@ from app.core.database import Base, engine
 from app.core.rate_limit import RateLimitMiddleware
 import app.models  # noqa: F401 - register all ORM models
 
+logger = logging.getLogger(__name__)
+
+# Columns added to EXISTING tables after initial deploy. create_all() never alters existing
+# tables, so these must be added explicitly or queries on those tables fail (e.g. login).
+_ADDITIVE_COLUMNS: list[tuple[str, str, str]] = [
+    ("institution_memberships", "department_id", "VARCHAR(36)"),
+    ("users", "country", "VARCHAR(100)"),
+    ("subscription_plans", "institution_tier", "VARCHAR(30)"),
+]
+
+
+def _ensure_additive_columns() -> None:
+    insp = inspect(engine)
+    existing_tables = set(insp.get_table_names())
+    for table, column, ddl_type in _ADDITIVE_COLUMNS:
+        if table not in existing_tables:
+            continue
+        try:
+            cols = {c["name"] for c in insp.get_columns(table)}
+            if column not in cols:
+                with engine.begin() as conn:
+                    conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {column} {ddl_type}"))
+                logger.warning("Schema auto-migration: added %s.%s", table, column)
+        except Exception:
+            logger.exception("Schema auto-migration failed for %s.%s", table, column)
+
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     settings.validate_production_settings()
     Base.metadata.create_all(bind=engine)
-    # Lightweight column check for existing SQLite dev databases
-    try:
-        insp = inspect(engine)
-        cols = {c["name"] for c in insp.get_columns("institution_memberships")}
-        if "department_id" not in cols:
-            with engine.begin() as conn:
-                conn.execute(text("ALTER TABLE institution_memberships ADD COLUMN department_id VARCHAR(36)"))
-    except Exception:
-        pass
+    _ensure_additive_columns()
     yield
 
 

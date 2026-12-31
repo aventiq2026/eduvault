@@ -124,7 +124,7 @@ export function StudentDashboard() {
       qc.invalidateQueries({ queryKey: ['student-transcript-reqs'] });
       qc.invalidateQueries({ queryKey: ['student-credentials'] });
       qc.invalidateQueries({ queryKey: ['notifications'] });
-      notify(`Linked ${res.institution_name} (${res.student_number}) to your EDUVAULT passport!`);
+      notify(`Linked ${res.institution_name} (${res.student_number}) to your EduRec passport!`);
     } catch (err: any) {
       notify(err.message);
     }
@@ -264,7 +264,7 @@ export function StudentDashboard() {
         <div className="card p-8 text-center">
           <h2 className="text-lg font-bold">No Institutional Student Record Linked Yet</h2>
           <p className="mt-2 text-sm text-slate-500">
-            Use the form above to link an academic record registered under your school email, or wait for your institution to register your EDUVAULT email.
+            Use the form above to link an academic record registered under your school email, or wait for your institution to register your EduRec email.
           </p>
         </div>
       ) : (

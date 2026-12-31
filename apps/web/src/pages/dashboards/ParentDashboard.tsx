@@ -56,7 +56,7 @@ export function ParentDashboard() {
               <Award className="h-10 w-10 text-royal-600 mx-auto mb-3" />
               <h2 className="text-lg font-bold">No Authorized Wards Linked</h2>
               <p className="mt-1 text-sm text-slate-500">
-                Ask your student to generate a Guardian Authorization Code in their EDUVAULT portal, then link them securely.
+                Ask your student to generate a Guardian Authorization Code in their EduRec portal, then link them securely.
               </p>
               <button type="button" onClick={() => setActiveTab('link')} className="btn-primary mt-5">
                 Link Using Invite Code

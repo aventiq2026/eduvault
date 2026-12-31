@@ -31,15 +31,15 @@ function PageContainer({ title, subtitle, children }: { title: string; subtitle:
 export function AboutPage() {
   return (
     <PageContainer
-      title="About EDUVAULT"
+      title="About EduRec"
       subtitle="Eliminating academic credential delays, loss, and document fraud for institutions, learners, and verifiers worldwide."
     >
       <div className="card p-7 space-y-4 text-sm leading-relaxed text-slate-600 dark:text-slate-300">
         <p>
-          EDUVAULT was engineered to solve one of global education&apos;s hardest operational challenges: collecting, processing, archiving, sharing, and verifying authentic academic records across borders and decades.
+          EduRec was engineered to solve one of global education&apos;s hardest operational challenges: collecting, processing, archiving, sharing, and verifying authentic academic records across borders and decades.
         </p>
         <p>
-          Whether an institution operates on a 3-term secondary calendar, a semester credit-unit system, ECTS, UK Honours, or a 4.0/5.0 GPA scale, EDUVAULT adapts through institution-configurable grading rules, multi-level examination approval workflows, and Ed25519 asymmetric cryptographic signing.
+          Whether an institution operates on a 3-term secondary calendar, a semester credit-unit system, ECTS, UK Honours, or a 4.0/5.0 GPA scale, EduRec adapts through institution-configurable grading rules, multi-level examination approval workflows, and Ed25519 asymmetric cryptographic signing.
         </p>
       </div>
       <div className="grid gap-5 sm:grid-cols-3">
@@ -166,7 +166,7 @@ export function SecurityTrustPage() {
       <div className="card p-6 text-xs text-slate-600 dark:text-slate-400 space-y-2">
         <h3 className="text-sm font-bold text-slate-900 dark:text-white">Jurisdictional Privacy & Retention Readiness</h3>
         <p>
-          EDUVAULT provides configurable retention policies, minor privacy safeguards, consent-gated third-party disclosures, and user data export tools designed to support institutional compliance reviews under GDPR, UK GDPR, FERPA, and the Nigeria Data Protection Act (NDPA).
+          EduRec provides configurable retention policies, minor privacy safeguards, consent-gated third-party disclosures, and user data export tools designed to support institutional compliance reviews under GDPR, UK GDPR, FERPA, and the Nigeria Data Protection Act (NDPA).
         </p>
       </div>
     </PageContainer>
@@ -178,8 +178,8 @@ export function FaqContactPage() {
   const faqs = [
     { q: 'Can a parent view a student record just by knowing their student ID?', a: 'Never. A student (or authorized institutional policy for minors) must generate a verified Guardian Invitation Code before any parent account can link.' },
     { q: 'Do students lose access to published results if an optional subscription expires?', a: 'No. Published academic results remain accessible to students regardless of optional premium transcript or delivery add-ons.' },
-    { q: 'How does EDUVAULT detect altered PDF transcripts?', a: 'Uploading a PDF to the Public Verifier computes its SHA-256 digest and checks it against the institution-signed credential registry. Any modification fails verification immediately.' },
-    { q: 'Does EDUVAULT force one country’s grading scale?', a: 'No. Every institution configures its own grade bands, grade points, pass marks, special statuses (INC, W, DEF, RESIT), and repeat policies.' },
+    { q: 'How does EduRec detect altered PDF transcripts?', a: 'Uploading a PDF to the Public Verifier computes its SHA-256 digest and checks it against the institution-signed credential registry. Any modification fails verification immediately.' },
+    { q: 'Does EduRec force one country’s grading scale?', a: 'No. Every institution configures its own grade bands, grade points, pass marks, special statuses (INC, W, DEF, RESIT), and repeat policies.' },
   ];
 
   return (
@@ -224,10 +224,10 @@ export function FaqContactPage() {
 
 export function LegalPage({ mode }: { mode: 'privacy' | 'terms' }) {
   return mode === 'privacy' ? (
-    <PageContainer title="Privacy Policy" subtitle="How EDUVAULT protects personal and academic data across jurisdictions.">
+    <PageContainer title="Privacy Policy" subtitle="How EduRec protects personal and academic data across jurisdictions.">
       <div className="card p-7 space-y-4 text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
-        <p><strong>1. Data Minimization & Purpose Limitation:</strong> EDUVAULT processes academic, identity, and billing records strictly to deliver educational record management, transcript issuance, and authorized credential verification.</p>
-        <p><strong>2. No Public Student Search:</strong> EDUVAULT never exposes unrestricted public student directories. Public verification endpoints validate cryptographic authenticity without exposing full academic histories.</p>
+        <p><strong>1. Data Minimization & Purpose Limitation:</strong> EduRec processes academic, identity, and billing records strictly to deliver educational record management, transcript issuance, and authorized credential verification.</p>
+        <p><strong>2. No Public Student Search:</strong> EduRec never exposes unrestricted public student directories. Public verification endpoints validate cryptographic authenticity without exposing full academic histories.</p>
         <p><strong>3. Consent & Revocation:</strong> Candidate-consented employer verifications, guardian links, and student share links can be revoked by the holder, with every access logged in an append-only audit trail.</p>
         <p><strong>4. Retention & Data Rights:</strong> Users may export their profile data and request account deactivation while preserving lawful institutional archival obligations.</p>
       </div>

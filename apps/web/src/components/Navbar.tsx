@@ -1,4 +1,3 @@
-import { ShieldCheck } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from '../context/AuthContext';
@@ -13,9 +12,7 @@ export function Navbar() {
     <header className="sticky top-0 z-40 border-b border-slate-200/80 dark:border-slate-800 bg-white/90 dark:bg-slate-950/90 backdrop-blur">
       <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-3 sm:px-6 lg:px-8">
         <Link to="/" className="flex items-center gap-2.5">
-          <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-navy-900 dark:bg-royal-600 text-white shadow-sm">
-            <ShieldCheck className="h-5 w-5" />
-          </div>
+          <img src="/favicon.png" alt="EduRec" className="h-9 w-9 rounded-lg object-cover shadow-sm" />
           <div>
             <span className="text-lg font-extrabold tracking-tight text-navy-900 dark:text-white">EduRec</span>
             <span className="hidden sm:block text-[10px] font-medium uppercase tracking-widest text-slate-500 dark:text-slate-400">

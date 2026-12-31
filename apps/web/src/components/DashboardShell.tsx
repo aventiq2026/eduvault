@@ -48,11 +48,9 @@ export function DashboardShell({
       <aside className="hidden lg:flex lg:w-64 lg:flex-col border-r border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
         <div className="flex h-16 items-center gap-2.5 px-5 border-b border-slate-200 dark:border-slate-800">
           <Link to="/" className="flex items-center gap-2">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-navy-900 dark:bg-royal-600 text-white">
-              <ShieldCheck className="h-4 w-4" />
-            </div>
+            <img src="/favicon.png" alt="EduRec" className="h-8 w-8 rounded-lg object-cover shadow-sm" />
             <div>
-              <p className="text-sm font-extrabold text-navy-900 dark:text-white leading-tight">EDUVAULT</p>
+              <p className="text-sm font-extrabold text-navy-900 dark:text-white leading-tight">EduRec</p>
               <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">{portalTitle}</p>
             </div>
           </Link>

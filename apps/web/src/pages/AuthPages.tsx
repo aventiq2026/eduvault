@@ -59,7 +59,7 @@ export function LoginPage() {
           <div className="flex items-center gap-2 text-royal-600 dark:text-royal-400 font-bold text-sm mb-2">
             <ShieldCheck className="h-5 w-5" /> Secure Sign In
           </div>
-          <h1 className="text-2xl font-extrabold text-slate-900 dark:text-white">Welcome back to EDUVAULT</h1>
+          <h1 className="text-2xl font-extrabold text-slate-900 dark:text-white">Welcome back to EduRec</h1>
           <p className="mt-1 text-sm text-slate-500">Access your institutional, student, parent, or verification portal.</p>
 
           <form onSubmit={handleSubmit} className="mt-6 space-y-4">
@@ -98,7 +98,7 @@ export function LoginPage() {
           </form>
 
           <p className="mt-5 text-center text-sm text-slate-500">
-            New to EDUVAULT?{' '}
+            New to EduRec?{' '}
             <Link to="/register" className="font-semibold text-royal-600 hover:underline">
               Create an account
             </Link>
@@ -201,7 +201,7 @@ export function RegisterPage() {
       <Navbar />
       <main className="flex-1 flex items-center justify-center px-4 py-12">
         <div className="card w-full max-w-md p-7">
-          <h1 className="text-2xl font-extrabold text-slate-900 dark:text-white">Create Your EDUVAULT Account</h1>
+          <h1 className="text-2xl font-extrabold text-slate-900 dark:text-white">Create Your EduRec Account</h1>
           <p className="mt-1 text-sm text-slate-500">Choose your role to get started immediately.</p>
 
           <form onSubmit={handleSubmit} className="mt-6 space-y-4">

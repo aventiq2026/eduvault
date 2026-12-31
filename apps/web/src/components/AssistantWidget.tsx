@@ -52,12 +52,12 @@ export function AssistantWidget({ activeTab }: { activeTab?: string }) {
   const [loading, setLoading] = useState(false);
   const [mode, setMode] = useState<'builtin' | 'llm'>('builtin');
   const [suggestions, setSuggestions] = useState<string[]>(
-    DEFAULT_SUGGESTIONS[user?.role || ''] || ['How does EDUVAULT work?', 'How does transcript verification work?']
+    DEFAULT_SUGGESTIONS[user?.role || ''] || ['How does EduRec work?', 'How does transcript verification work?']
   );
   const [messages, setMessages] = useState<ChatMessage[]>([
     {
       role: 'assistant',
-      content: `Hi${user?.full_name ? `, ${user.full_name.split(' ')[0]}` : ''}! I'm the EDUVAULT Assistant. Ask me anything about your ${
+      content: `Hi${user?.full_name ? `, ${user.full_name.split(' ')[0]}` : ''}! I'm the EduRec Assistant. Ask me anything about your ${
         (user?.role || 'portal').replace('_', ' ')
       } workflow.`,
     },
@@ -108,7 +108,7 @@ export function AssistantWidget({ activeTab }: { activeTab?: string }) {
             <div className="flex items-center gap-2">
               <Bot className="h-5 w-5" />
               <div>
-                <p className="text-sm font-bold leading-tight">EDUVAULT Assistant</p>
+                <p className="text-sm font-bold leading-tight">EduRec Assistant</p>
                 <p className="text-[10px] text-white/80 flex items-center gap-1">
                   <Sparkles className="h-3 w-3" />
                   {mode === 'llm' ? 'AI-Powered' : 'Built-in Workflow Guide'}
@@ -172,7 +172,7 @@ export function AssistantWidget({ activeTab }: { activeTab?: string }) {
             <input
               type="text"
               className="input py-1.5 text-xs flex-1"
-              placeholder="Ask about EDUVAULT..."
+              placeholder="Ask about EduRec..."
               value={input}
               onChange={(e) => setInput(e.target.value)}
             />

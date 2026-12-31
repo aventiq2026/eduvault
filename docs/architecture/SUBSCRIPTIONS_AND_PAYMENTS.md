@@ -10,6 +10,7 @@ EDUVAULT selects or honors the appropriate gateway by country/preference:
 - **Paystack:** Live `POST https://api.paystack.co/transaction/initialize` + `GET /transaction/verify/{ref}` + HMAC-SHA512 (`x-paystack-signature`) webhook verification.
 - **Flutterwave:** Live `POST https://api.flutterwave.com/v3/payments` + `GET /transactions/verify_by_reference` + `verif-hash` verification.
 - **Stripe:** Live `POST https://api.stripe.com/v1/checkout/sessions` + `GET /v1/checkout/sessions/{id}` + `Stripe-Signature` (`t=<ts>,v1=<hmac_sha256>`) timestamp-tolerant verification.
+- **RevenueCat (Mobile IAP — iOS & Android):** Flutter `purchases_flutter` SDK + `POST /billing/webhooks/revenuecat` (`Authorization: Bearer <REVENUECAT_WEBHOOK_SECRET>`) + `POST /billing/revenuecat/sync` server-side entitlement sync.
 
 ## 3. Security Guarantees
 - **Zero Frontend Trust:** Payments transition to `succeeded` strictly via signature-verified webhooks or server-to-server provider verification (`settle_payment`), cross-checking minor-unit amounts and currency codes.

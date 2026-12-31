@@ -13,6 +13,8 @@ class SubscriptionPlan(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     name: Mapped[str] = mapped_column(String(120), nullable=False)
     # institution, student, employer
     target_type: Mapped[str] = mapped_column(String(30), index=True, nullable=False)
+    # Optional tier for institution plans: "secondary" | "higher_ed" | None (all)
+    institution_tier: Mapped[str | None] = mapped_column(String(30), index=True, nullable=True)
     # monthly, yearly, pay_as_you_go
     billing_interval: Mapped[str] = mapped_column(String(30), default="monthly", nullable=False)
     price_amount: Mapped[float] = mapped_column(Float, nullable=False)

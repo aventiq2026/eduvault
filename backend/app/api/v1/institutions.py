@@ -794,3 +794,75 @@ async def upload_institution_asset(
     )
     db.commit()
     return {"kind": kind, "asset_url": asset_ref}
+
+
+class PayoutSettingsPayload(BaseModel):
+    paystack_subaccount_code: str | None = Field(default=None, max_length=80)
+    flutterwave_subaccount_id: str | None = Field(default=None, max_length=80)
+    platform_fee_percent: float | None = Field(default=None, ge=0.0, le=50.0)
+
+
+@router.get("/{institution_id}/payout-settings")
+def get_payout_settings(
+    institution_id: str,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    assert_institution_access(db, current_user, institution_id, allowed_roles={"institution_admin"})
+    inst = db.get(Institution, institution_id)
+    if not inst:
+        raise HTTPException(status_code=404, detail="Institution not found.")
+    payout = (inst.settings_json or {}).get("payout") or {}
+    return {
+        "institution_id": inst.id,
+        "paystack_subaccount_code": payout.get("paystack_subaccount_code"),
+        "flutterwave_subaccount_id": payout.get("flutterwave_subaccount_id"),
+        "platform_fee_percent": payout.get("platform_fee_percent", settings.DEFAULT_TRANSCRIPT_PLATFORM_FEE_PERCENT),
+    }
+
+
+@router.patch("/{institution_id}/payout-settings")
+def update_payout_settings(
+    institution_id: str,
+    payload: PayoutSettingsPayload,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    assert_institution_access(db, current_user, institution_id, allowed_roles={"institution_admin"})
+    inst = db.get(Institution, institution_id)
+    if not inst:
+        raise HTTPException(status_code=404, detail="Institution not found.")
+
+    existing_settings = dict(inst.settings_json or {})
+    payout = dict(existing_settings.get("payout") or {})
+
+    if payload.paystack_subaccount_code is not None:
+        payout["paystack_subaccount_code"] = payload.paystack_subaccount_code.strip() or None
+    if payload.flutterwave_subaccount_id is not None:
+        payout["flutterwave_subaccount_id"] = payload.flutterwave_subaccount_id.strip() or None
+    if payload.platform_fee_percent is not None:
+        if current_user.role not in {"super_admin", "finance_officer"}:
+            raise HTTPException(
+                status_code=403,
+                detail="Only Platform Super Admin or Finance Officer can override platform_fee_percent.",
+            )
+        payout["platform_fee_percent"] = float(payload.platform_fee_percent)
+
+    existing_settings["payout"] = payout
+    inst.settings_json = existing_settings
+    record_audit_log(
+        db,
+        action="institution.update_payout_settings",
+        resource_type="institution",
+        resource_id=institution_id,
+        actor_user_id=current_user.id,
+        institution_id=institution_id,
+        details=payout,
+    )
+    db.commit()
+    return {
+        "institution_id": inst.id,
+        "paystack_subaccount_code": payout.get("paystack_subaccount_code"),
+        "flutterwave_subaccount_id": payout.get("flutterwave_subaccount_id"),
+        "platform_fee_percent": payout.get("platform_fee_percent", settings.DEFAULT_TRANSCRIPT_PLATFORM_FEE_PERCENT),
+    }

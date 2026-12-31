@@ -177,8 +177,27 @@ export function RegisterPage() {
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [country, setCountry] = useState('United Kingdom');
+  const [phoneCodeIso, setPhoneCodeIso] = useState('GB');
+  const [phoneLocal, setPhoneLocal] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+
+  const countryOptions = WORLD_COUNTRIES.map((c) => ({
+    value: c.name,
+    label: c.name,
+    sublabel: `${c.code} • ${c.currency}`,
+    searchTerms: `${c.code} ${c.dialCode}`,
+  }));
+
+  const dialCodeOptions = WORLD_COUNTRIES.map((c) => ({
+    value: c.code,
+    label: `${c.dialCode} (${c.code})`,
+    sublabel: c.name,
+    searchTerms: `${c.name} ${c.code} ${c.dialCode}`,
+  }));
+
+  const selectedDialCountry = WORLD_COUNTRIES.find((c) => c.code === phoneCodeIso) || getCountryByName(country);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -190,7 +209,8 @@ export function RegisterPage() {
     }
     setLoading(true);
     try {
-      const user = await register({ email, password, full_name: fullName, role });
+      const fullPhone = phoneLocal.trim() ? `${selectedDialCountry.dialCode} ${phoneLocal.trim()}` : undefined;
+      const user = await register({ email, password, full_name: fullName, role, country, phone: fullPhone });
       if (user.role === 'institution_admin') {
         navigate('/institution-onboarding');
       } else {
@@ -232,6 +252,44 @@ export function RegisterPage() {
             <div>
               <label className="block text-xs font-semibold uppercase text-slate-500 mb-1">Email Address</label>
               <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} className="input" placeholder="jane@institution.edu" />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold uppercase text-slate-500 mb-1">Country / Jurisdiction</label>
+              <SearchableSelect
+                ariaLabel="Country or Jurisdiction"
+                options={countryOptions}
+                value={country}
+                placeholder="Select country..."
+                searchPlaceholder="Search all countries..."
+                onChange={(nextCountry) => {
+                  setCountry(nextCountry);
+                  setPhoneCodeIso(getCountryByName(nextCountry).code);
+                }}
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold uppercase text-slate-500 mb-1">Phone Number (Optional)</label>
+              <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
+                <div className="sm:col-span-5">
+                  <SearchableSelect
+                    ariaLabel="International Phone Code"
+                    options={dialCodeOptions}
+                    value={phoneCodeIso}
+                    placeholder="+44"
+                    searchPlaceholder="Search country or +code..."
+                    onChange={(iso) => setPhoneCodeIso(iso)}
+                  />
+                </div>
+                <div className="sm:col-span-7">
+                  <input
+                    type="tel"
+                    value={phoneLocal}
+                    onChange={(e) => setPhoneLocal(e.target.value)}
+                    className="input"
+                    placeholder="Phone number"
+                  />
+                </div>
+              </div>
             </div>
             <div>
               <label className="block text-xs font-semibold uppercase text-slate-500 mb-1">Password (min 8 chars)</label>

@@ -12,11 +12,18 @@ from app.core.database import get_db
 from app.core.deps import assert_institution_access, get_client_ip, get_current_user, require_platform_roles
 from app.core.security import create_scoped_token, decode_scoped_token
 from app.models.academic import GuardianLink, Student
-from app.models.credential import Credential, Organization, ShareLink, TranscriptRequest, VerificationRequest
+from app.models.credential import (
+    Credential,
+    Organization,
+    ShareLink,
+    StudentVerificationPin,
+    TranscriptRequest,
+    VerificationRequest,
+)
 from app.models.institution import Institution, InstitutionSigningKey
 from app.models.user import AuditLog, InstitutionMembership, User
 from app.services.billing_service import create_checkout
-from app.services.currency import localize_usd_amount
+from app.services.currency import currency_for_country, localize_usd_amount
 from app.services.pdf_transcript import generate_simple_document_pdf, generate_transcript_pdf
 from app.services.storage import storage
 
@@ -174,6 +181,7 @@ def pay_transcript_fee(
     if tr.payment_status != "pending":
         raise HTTPException(status_code=400, detail=f"No payment due (status: {tr.payment_status}).")
     inst = db.get(Institution, tr.institution_id)
+    payout_cfg = ((inst.settings_json or {}).get("payout") or {}) if inst else {}
     return create_checkout(
         db,
         user=user,
@@ -184,6 +192,7 @@ def pay_transcript_fee(
         country=inst.country if inst else None,
         provider=payload.provider,
         institution_id=tr.institution_id,
+        split_config=payout_cfg or {"platform_fee_percent": settings.DEFAULT_TRANSCRIPT_PLATFORM_FEE_PERCENT},
     )
 
 
@@ -906,9 +915,218 @@ def _evaluate_credential_authenticity(db: Session, cred: Credential | None) -> d
     }
 
 
+class VerificationPinPurchasePayload(BaseModel):
+    student_id: str
+    credential_id: str | None = None
+    purpose: str = Field(default="Employer / School Quick Verification", max_length=120)
+    max_uses: int = Field(default=5, ge=1, le=20)
+    provider: str | None = None
+
+
+def _evaluate_verification_pin(db: Session, pin: StudentVerificationPin | None) -> dict:
+    if not pin:
+        return {
+            "outcome": "PIN_NOT_FOUND",
+            "valid": False,
+            "message": "No verification PIN matches this code.",
+        }
+    if pin.payment_status != "paid" or not pin.is_active:
+        return {
+            "outcome": "PIN_UNPAID",
+            "valid": False,
+            "message": "This verification PIN has not been paid for or activated.",
+        }
+    now = datetime.now(timezone.utc)
+    exp = pin.expires_at.replace(tzinfo=timezone.utc) if pin.expires_at and pin.expires_at.tzinfo is None else pin.expires_at
+    if exp and exp < now:
+        return {
+            "outcome": "PIN_EXPIRED",
+            "valid": False,
+            "message": "This verification PIN has expired.",
+        }
+    if pin.uses_count >= pin.max_uses:
+        return {
+            "outcome": "PIN_EXHAUSTED",
+            "valid": False,
+            "message": f"This verification PIN has reached its maximum of {pin.max_uses} uses.",
+        }
+
+    stu = db.get(Student, pin.student_id)
+    if not stu or stu.status != "graduated":
+        return {
+            "outcome": "NOT_GRADUATED",
+            "valid": False,
+            "message": "Student graduation status could not be confirmed.",
+        }
+    inst = db.get(Institution, pin.institution_id)
+    summary = _build_student_academic_summary(db, stu)
+    pin.uses_count += 1
+    remaining = max(0, pin.max_uses - pin.uses_count)
+    return {
+        "outcome": "AUTHENTIC_GRADUATE_PIN",
+        "valid": True,
+        "message": f"Graduated academic record verified via PIN ({remaining} check(s) remaining).",
+        "pin_code": pin.pin_code,
+        "uses_count": pin.uses_count,
+        "max_uses": pin.max_uses,
+        "remaining_uses": remaining,
+        "holder_name": stu.full_name,
+        "student_number": stu.student_number,
+        "institution_name": inst.name if inst else None,
+        "institution_country": inst.country if inst else None,
+        "graduation_year": stu.graduation_year,
+        "status": stu.status,
+        "cumulative_gpa": summary.get("cumulative_gpa"),
+        "total_credits": summary.get("total_credits"),
+        "issued_at": pin.created_at.isoformat() if pin.created_at else None,
+    }
+
+
+@router.get("/student/verification-pins")
+def list_student_verification_pins(
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    graduated_profiles = (
+        db.query(Student)
+        .filter(Student.user_id == user.id, Student.status == "graduated")
+        .all()
+    )
+    pins = (
+        db.query(StudentVerificationPin)
+        .filter(StudentVerificationPin.user_id == user.id)
+        .order_by(StudentVerificationPin.created_at.desc())
+        .all()
+    )
+    return {
+        "eligible_graduated_profiles": [
+            {
+                "id": s.id,
+                "student_number": s.student_number,
+                "full_name": s.full_name,
+                "institution_id": s.institution_id,
+                "graduation_year": s.graduation_year,
+            }
+            for s in graduated_profiles
+        ],
+        "pins": [
+            {
+                "id": p.id,
+                "student_id": p.student_id,
+                "institution_id": p.institution_id,
+                "pin_code": p.pin_code,
+                "purpose": p.purpose,
+                "max_uses": p.max_uses,
+                "uses_count": p.uses_count,
+                "remaining_uses": max(0, p.max_uses - p.uses_count),
+                "fee_amount": p.fee_amount,
+                "currency": p.currency,
+                "payment_status": p.payment_status,
+                "is_active": p.is_active,
+                "expires_at": p.expires_at.isoformat() if p.expires_at else None,
+                "created_at": p.created_at.isoformat() if p.created_at else None,
+            }
+            for p in pins
+        ],
+    }
+
+
+@router.post("/student/verification-pins/purchase", status_code=status.HTTP_201_CREATED)
+def purchase_student_verification_pin(
+    payload: VerificationPinPurchasePayload,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Graduated students only: purchase a quick-check verification PIN (like WAEC/JAMB/NECO e-PIN)."""
+    stu = db.get(Student, payload.student_id)
+    if not stu or stu.user_id != user.id:
+        raise HTTPException(status_code=404, detail="Student record not found for your account.")
+    if stu.status != "graduated":
+        raise HTTPException(
+            status_code=403,
+            detail="Verification PINs are only available for graduated students.",
+        )
+
+    inst = db.get(Institution, stu.institution_id)
+    country = user.country or (inst.country if inst else None)
+    base_usd = 5.0
+    if country:
+        target_curr = currency_for_country(country)
+        fee_amount, _ = localize_usd_amount(base_usd, target_curr)
+        currency = target_curr
+    else:
+        fee_amount = base_usd
+        currency = "USD"
+
+    pin_code = f"EDV-PIN-{secrets.token_hex(4).upper()}"
+    pin = StudentVerificationPin(
+        user_id=user.id,
+        student_id=stu.id,
+        institution_id=stu.institution_id,
+        credential_id=payload.credential_id,
+        pin_code=pin_code,
+        purpose=payload.purpose.strip() or "Employer / School Quick Verification",
+        max_uses=payload.max_uses,
+        uses_count=0,
+        fee_amount=fee_amount,
+        currency=currency,
+        payment_status="pending",
+        is_active=False,
+    )
+    db.add(pin)
+    db.flush()
+
+    checkout = create_checkout(
+        db,
+        user=user,
+        amount=fee_amount,
+        currency=currency,
+        purpose=f"Graduated Verification PIN ({payload.max_uses} uses)",
+        metadata={
+            "verification_pin_id": pin.id,
+            "student_id": stu.id,
+            "pin_code": pin.pin_code,
+        },
+        country=country,
+        provider=payload.provider,
+        institution_id=stu.institution_id,
+    )
+    return {
+        "pin": {
+            "id": pin.id,
+            "pin_code": pin.pin_code,
+            "max_uses": pin.max_uses,
+            "fee_amount": pin.fee_amount,
+            "currency": pin.currency,
+            "payment_status": pin.payment_status,
+        },
+        **checkout,
+    }
+
+
+@router.get("/public/verify-pin/{pin_code}")
+def public_verify_pin(pin_code: str, request: Request, db: Session = Depends(get_db)):
+    pin = db.query(StudentVerificationPin).filter(StudentVerificationPin.pin_code == pin_code.strip().upper()).first()
+    result = _evaluate_verification_pin(db, pin)
+    record_audit_log(
+        db,
+        action="public.verify_pin",
+        resource_type="verification_pin",
+        resource_id=pin.id if pin else pin_code,
+        institution_id=pin.institution_id if pin else None,
+        ip_address=get_client_ip(request),
+        details={"outcome": result["outcome"]},
+    )
+    db.commit()
+    return result
+
+
 @router.get("/public/verify/{verification_code}")
 def public_verify_code(verification_code: str, request: Request, db: Session = Depends(get_db)):
-    cred = db.query(Credential).filter(Credential.verification_code == verification_code.strip().upper()).first()
+    normalized = verification_code.strip().upper()
+    if normalized.startswith("EDV-PIN-"):
+        return public_verify_pin(normalized, request, db)
+    cred = db.query(Credential).filter(Credential.verification_code == normalized).first()
     result = _evaluate_credential_authenticity(db, cred)
     record_audit_log(
         db,

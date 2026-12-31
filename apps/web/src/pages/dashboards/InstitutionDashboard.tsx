@@ -176,9 +176,11 @@ export function InstitutionDashboard() {
     enabled: Boolean(instId) && activeTab === 'results',
   });
   const { data: plans = [] } = useQuery<any[]>({
-    queryKey: ['inst-plans', activeInst?.country],
+    queryKey: ['inst-plans', activeInst?.country, activeInst?.category],
     queryFn: () =>
-      apiRequest(`/billing/plans?target_type=institution&country=${encodeURIComponent(activeInst?.country || '')}`),
+      apiRequest(
+        `/billing/plans?target_type=institution&country=${encodeURIComponent(activeInst?.country || '')}&institution_category=${encodeURIComponent(activeInst?.category || '')}`
+      ),
     enabled: Boolean(activeInst) && activeTab === 'billing',
   });
   const { data: apiKeys = [] } = useQuery<any[]>({

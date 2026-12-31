@@ -37,6 +37,9 @@ class Settings(BaseSettings):
     PAYSTACK_WEBHOOK_SECRET: str = "whsec_eduvault_dev_paystack"
     FLUTTERWAVE_SECRET_KEY: str = ""
     FLUTTERWAVE_WEBHOOK_HASH: str = "whsec_eduvault_dev_flutterwave"
+    REVENUECAT_API_KEY: str = ""
+    REVENUECAT_WEBHOOK_SECRET: str = "whsec_eduvault_dev_revenuecat"
+    DEFAULT_TRANSCRIPT_PLATFORM_FEE_PERCENT: float = 5.0
 
     BLOCKCHAIN_ANCHOR_ENABLED: bool = False
     HYPERLEDGER_GATEWAY_URL: str = ""

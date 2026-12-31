@@ -542,3 +542,301 @@ def test_platform_admin_delete_institution(client):
 
     institutions = client.get("/api/v1/institutions", headers=sa_hdr).json()
     assert all(i["id"] != inst_id for i in institutions)
+
+
+def test_global_user_jurisdiction_and_revenuecat_webhook(client):
+    from app.core.config import settings
+
+    # Register global user with country + international phone
+    reg = client.post(
+        "/api/v1/auth/register",
+        json={
+            "email": "global.student@tokyo-tech.jp",
+            "password": "StrongPassword123!",
+            "full_name": "Kenji Sato",
+            "country": "Japan",
+            "phone": "+81 90-1234-5678",
+            "role": "student",
+        },
+    )
+    assert reg.status_code == 201, reg.text
+    reg_data = reg.json()
+    assert reg_data["user"]["country"] == "Japan"
+    assert reg_data["user"]["phone"] == "+81 90-1234-5678"
+    hdr = _auth(reg_data["access_token"])
+    user_id = reg_data["user"]["id"]
+
+    # Unauthorized RevenueCat webhook is rejected
+    bad_rc = client.post(
+        "/api/v1/billing/webhooks/revenuecat",
+        json={"event": {"type": "INITIAL_PURCHASE", "app_user_id": user_id}},
+        headers={"Authorization": "Bearer wrong-secret"},
+    )
+    assert bad_rc.status_code == 401
+
+    # Valid RevenueCat INITIAL_PURCHASE settles payment & activates subscription
+    rc_payload = {
+        "event": {
+            "type": "INITIAL_PURCHASE",
+            "app_user_id": user_id,
+            "product_id": "inst_pro_test",
+            "transaction_id": "rc_tx_10001",
+            "original_transaction_id": "rc_orig_10001",
+            "price_in_purchased_currency": 99.0,
+            "currency": "USD",
+            "store": "APP_STORE",
+            "environment": "SANDBOX",
+        }
+    }
+    rc_hdr = {"Authorization": f"Bearer {settings.REVENUECAT_WEBHOOK_SECRET}"}
+    ok_rc = client.post("/api/v1/billing/webhooks/revenuecat", json=rc_payload, headers=rc_hdr)
+    assert ok_rc.status_code == 200, ok_rc.text
+    assert ok_rc.json()["status"] == "succeeded"
+
+    # Idempotent replay returns same invoice without duplicating
+    replay_rc = client.post("/api/v1/billing/webhooks/revenuecat", json=rc_payload, headers=rc_hdr)
+    assert replay_rc.status_code == 200
+    assert replay_rc.json()["invoice_number"] == ok_rc.json()["invoice_number"]
+
+    # Sync endpoint reports active subscription
+    sync_res = client.post("/api/v1/billing/revenuecat/sync", headers=hdr)
+    assert sync_res.status_code == 200
+    assert len(sync_res.json()["active_subscriptions"]) >= 1
+    assert sync_res.json()["active_subscriptions"][0]["provider"] == "revenuecat"
+
+    # Expiration cancels subscription
+    exp_rc = client.post(
+        "/api/v1/billing/webhooks/revenuecat",
+        json={
+            "event": {
+                "type": "EXPIRATION",
+                "app_user_id": user_id,
+                "original_transaction_id": "rc_orig_10001",
+            }
+        },
+        headers=rc_hdr,
+    )
+    assert exp_rc.status_code == 200
+    sync_after = client.post("/api/v1/billing/revenuecat/sync", headers=hdr)
+    assert len(sync_after.json()["active_subscriptions"]) == 0
+
+    # Paystack for supported countries (e.g. Nigeria), Flutterwave everywhere else in the world
+    from app.services.payments import payment_gateway
+    assert payment_gateway.select_provider(country="Nigeria") == "paystack"
+    assert payment_gateway.select_provider(country="Nigeria", preferred="stripe") == "paystack"
+    assert payment_gateway.select_provider(country="United Kingdom") == "flutterwave"
+    assert payment_gateway.select_provider(country="United States") == "flutterwave"
+    assert payment_gateway.select_provider(country="Japan") == "flutterwave"
+    assert payment_gateway.select_provider(country="United Kingdom", preferred="stripe") == "flutterwave"
+
+
+def test_graduated_student_verification_pin(client):
+    sa_tok = client.post(
+        "/api/v1/auth/login",
+        json={"email": "superadmin@eduvault.org", "password": "SuperAdmin123!"},
+    ).json()["access_token"]
+    sa_hdr = _auth(sa_tok)
+
+    inst_admin = _reg(client, "pin.admin@lagos-uni.edu.ng", "institution_admin")
+    inst_hdr = _auth(inst_admin["access_token"])
+    inst = client.post(
+        "/api/v1/institutions",
+        json={
+            "name": "Lagos Tech University",
+            "category": "University",
+            "country": "Nigeria",
+            "state_region": "Lagos",
+            "city": "Lagos",
+            "address": "1 University Rd",
+            "official_email": "info@lagos-uni.edu.ng",
+            "phone": "+234 800 000 0001",
+            "rep_name": "Registrar",
+            "rep_designation": "Registrar",
+        },
+        headers=inst_hdr,
+    ).json()
+    client.post(f"/api/v1/institutions/{inst['id']}/approve", headers=sa_hdr)
+
+    stu_user = _reg(client, "grad.pin@lagos-uni.edu.ng", "student")
+    stu_hdr = _auth(stu_user["access_token"])
+    stu = client.post(
+        f"/api/v1/institutions/{inst['id']}/students",
+        json={
+            "student_number": "LTU/2021/001",
+            "full_name": "Chinedu Okafor",
+            "email": "grad.pin@lagos-uni.edu.ng",
+            "current_level": "400L",
+            "admission_year": 2021,
+        },
+        headers=inst_hdr,
+    ).json()
+
+    # Non-graduated student cannot buy a verification PIN
+    blocked = client.post(
+        "/api/v1/student/verification-pins/purchase",
+        json={"student_id": stu["id"], "max_uses": 2},
+        headers=stu_hdr,
+    )
+    assert blocked.status_code == 403
+
+    # Mark student graduated
+    client.patch(
+        f"/api/v1/institutions/{inst['id']}/students/{stu['id']}",
+        json={"status": "graduated", "graduation_year": 2025},
+        headers=inst_hdr,
+    )
+
+    # Graduated student purchases a 2-use verification PIN (Nigeria -> Paystack in NGN)
+    buy = client.post(
+        "/api/v1/student/verification-pins/purchase",
+        json={"student_id": stu["id"], "max_uses": 2},
+        headers=stu_hdr,
+    )
+    assert buy.status_code == 201, buy.text
+    buy_data = buy.json()
+    assert buy_data["provider"] == "paystack"
+    assert buy_data["currency"] == "NGN"
+    pin_code = buy_data["pin"]["pin_code"]
+    ref = buy_data["provider_reference"]
+
+    # Unpaid PIN cannot verify yet
+    unpaid = client.get(f"/api/v1/public/verify/{pin_code}").json()
+    assert unpaid["valid"] is False
+    assert unpaid["outcome"] == "PIN_UNPAID"
+
+    # Complete sandbox payment -> PIN becomes active
+    paid = client.post(f"/api/v1/billing/sandbox/{ref}/complete?outcome=succeeded", headers=stu_hdr)
+    assert paid.status_code == 200
+
+    # Use 1 & Use 2 succeed, Use 3 is exhausted
+    v1 = client.get(f"/api/v1/public/verify/{pin_code}").json()
+    assert v1["valid"] is True
+    assert v1["outcome"] == "AUTHENTIC_GRADUATE_PIN"
+    assert v1["remaining_uses"] == 1
+
+    v2 = client.get(f"/api/v1/public/verify/{pin_code}").json()
+    assert v2["valid"] is True
+    assert v2["remaining_uses"] == 0
+
+    v3 = client.get(f"/api/v1/public/verify/{pin_code}").json()
+    assert v3["valid"] is False
+    assert v3["outcome"] == "PIN_EXHAUSTED"
+
+
+def test_secondary_vs_higher_ed_institution_pricing(client):
+    sa_tok = client.post(
+        "/api/v1/auth/login",
+        json={"email": "superadmin@eduvault.org", "password": "SuperAdmin123!"},
+    ).json()["access_token"]
+    sa_hdr = _auth(sa_tok)
+
+    # Create a Secondary-tier plan and a Higher-Ed-tier plan
+    sec_res = client.post(
+        "/api/v1/billing/plans",
+        json={
+            "code": "sec_school_test",
+            "name": "Secondary Starter Test",
+            "target_type": "institution",
+            "institution_tier": "secondary",
+            "billing_interval": "monthly",
+            "price_amount": 29.0,
+            "currency": "USD",
+        },
+        headers=sa_hdr,
+    )
+    assert sec_res.status_code == 201, sec_res.text
+
+    uni_res = client.post(
+        "/api/v1/billing/plans",
+        json={
+            "code": "uni_tier_test",
+            "name": "University Tier Test",
+            "target_type": "institution",
+            "institution_tier": "higher_ed",
+            "billing_interval": "monthly",
+            "price_amount": 99.0,
+            "currency": "USD",
+        },
+        headers=sa_hdr,
+    )
+    assert uni_res.status_code == 201, uni_res.text
+
+    sec_plans = client.get("/api/v1/billing/plans?target_type=institution&institution_category=Secondary+School").json()
+    sec_codes = {p["code"] for p in sec_plans}
+    assert "sec_school_test" in sec_codes
+    assert "uni_tier_test" not in sec_codes
+
+    uni_plans = client.get("/api/v1/billing/plans?target_type=institution&institution_category=University").json()
+    uni_codes = {p["code"] for p in uni_plans}
+    assert "uni_tier_test" in uni_codes
+    assert "sec_school_test" not in uni_codes
+
+
+def test_transcript_split_payment_subaccount(client):
+    sa_tok = client.post(
+        "/api/v1/auth/login",
+        json={"email": "superadmin@eduvault.org", "password": "SuperAdmin123!"},
+    ).json()["access_token"]
+    sa_hdr = _auth(sa_tok)
+
+    inst_admin = _reg(client, "split.admin@absu.edu.ng", "institution_admin")
+    inst_hdr = _auth(inst_admin["access_token"])
+    inst = client.post(
+        "/api/v1/institutions",
+        json={
+            "name": "Abia State University",
+            "category": "University",
+            "country": "Nigeria",
+            "state_region": "Abia",
+            "city": "Uturu",
+            "address": "PMB 2000",
+            "official_email": "info@absu.edu.ng",
+            "phone": "+234 800 000 0002",
+            "rep_name": "Bursar",
+            "rep_designation": "Bursar",
+        },
+        headers=inst_hdr,
+    ).json()
+    client.post(f"/api/v1/institutions/{inst['id']}/approve", headers=sa_hdr)
+
+    # Institution admin sets Paystack subaccount code (cannot override platform_fee_percent)
+    bad_fee = client.patch(
+        f"/api/v1/institutions/{inst['id']}/payout-settings",
+        json={"platform_fee_percent": 1.0},
+        headers=inst_hdr,
+    )
+    assert bad_fee.status_code == 403
+
+    ok_sub = client.patch(
+        f"/api/v1/institutions/{inst['id']}/payout-settings",
+        json={"paystack_subaccount_code": "ACCT_absu_test_001"},
+        headers=inst_hdr,
+    )
+    assert ok_sub.status_code == 200
+    assert ok_sub.json()["paystack_subaccount_code"] == "ACCT_absu_test_001"
+    assert ok_sub.json()["platform_fee_percent"] == 5.0
+
+    # Super Admin overrides split fee to 3% (97% to school)
+    sa_fee = client.patch(
+        f"/api/v1/institutions/{inst['id']}/payout-settings",
+        json={"platform_fee_percent": 3.0},
+        headers=sa_hdr,
+    )
+    assert sa_fee.status_code == 200
+    assert sa_fee.json()["platform_fee_percent"] == 3.0
+
+    # Verify gateway split calculation for Paystack
+    from app.services.payments import payment_gateway
+    init = payment_gateway.initialize_checkout(
+        provider="paystack",
+        amount=10000.0,
+        currency="NGN",
+        customer_email="student@absu.edu.ng",
+        purpose="Transcript fee",
+        metadata={},
+        split_config=sa_fee.json(),
+    )
+    assert init["split"]["platform_fee_percent"] == 3.0
+    assert init["split"]["platform_fee_amount"] == 300.0
+    assert init["split"]["institution_share_amount"] == 9700.0
+    assert init["split"]["subaccount_id"] == "ACCT_absu_test_001"

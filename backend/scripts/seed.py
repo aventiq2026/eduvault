@@ -28,28 +28,36 @@ def seed() -> None:
     Base.metadata.create_all(bind=engine)
     db = SessionLocal()
     try:
-        # 1. Subscription Plans
+        # 1. Subscription Plans (separate Secondary / K-12 tiers vs Higher Institution tiers)
         plans = [
-            ("inst_starter_monthly", "Starter", "institution", "monthly", 99.0, 500, None,
+            ("sec_starter_monthly", "Secondary Starter", "institution", "secondary", "monthly", 29.0, 500, None,
+             ["Up to 500 students", "Term result processing & report cards", "Parent & student portals", "Standard support"]),
+            ("sec_pro_monthly", "Secondary Professional", "institution", "secondary", "monthly", 69.0, 2000, None,
+             ["Up to 2,000 students", "Signed PDF transcripts & QR codes", "Guardian invites & analytics", "Priority support"]),
+            ("sec_enterprise_yearly", "Secondary Annual", "institution", "secondary", "yearly", 690.0, None, None,
+             ["Unlimited students", "Custom school branding", "Bulk CSV/XLSX import & API access", "Dedicated support"]),
+            ("inst_starter_monthly", "Starter", "institution", "higher_ed", "monthly", 99.0, 500, None,
              ["Up to 500 students", "Result processing & approvals", "Student portal access", "Standard support"]),
-            ("inst_pro_monthly", "Professional", "institution", "monthly", 299.0, 5000, None,
+            ("inst_pro_monthly", "Professional", "institution", "higher_ed", "monthly", 299.0, 5000, None,
              ["Up to 5,000 students", "Signed PDF transcripts & QR codes", "Parent/Guardian portal", "Priority support"]),
-            ("inst_enterprise_yearly", "Enterprise", "institution", "yearly", 4990.0, None, None,
+            ("inst_enterprise_yearly", "Enterprise", "institution", "higher_ed", "yearly", 4990.0, None, None,
              ["Unlimited students", "Custom white-label branding", "Bulk migration & API integrations", "Dedicated SLA"]),
-            ("student_official_transcript", "Official Transcript Delivery", "student", "pay_as_you_go", 15.0, None, None,
+            ("student_official_transcript", "Official Transcript Delivery", "student", None, "pay_as_you_go", 15.0, None, None,
              ["Digitally signed official PDF", "QR & hash verification", "Unlimited sharing links"]),
-            ("employer_payg", "Employer Pay-As-You-Go", "employer", "pay_as_you_go", 10.0, None, 1,
+            ("employer_payg", "Employer Pay-As-You-Go", "employer", None, "pay_as_you_go", 10.0, None, 1,
              ["Single candidate verification", "Signed verification report", "Audit receipt"]),
-            ("employer_monthly", "Employer Growth Plan", "employer", "monthly", 149.0, None, 50,
+            ("employer_monthly", "Employer Growth Plan", "employer", None, "monthly", 149.0, None, 50,
              ["Up to 50 verifications/month", "Team recruitment seats", "Bulk PDF verification"]),
         ]
-        for code, name, target, interval, price, slim, vlim, feats in plans:
-            if not db.query(SubscriptionPlan).filter(SubscriptionPlan.code == code).first():
+        for code, name, target, inst_tier, interval, price, slim, vlim, feats in plans:
+            existing_plan = db.query(SubscriptionPlan).filter(SubscriptionPlan.code == code).first()
+            if not existing_plan:
                 db.add(
                     SubscriptionPlan(
                         code=code,
                         name=name,
                         target_type=target,
+                        institution_tier=inst_tier,
                         billing_interval=interval,
                         price_amount=price,
                         currency="USD",
@@ -58,6 +66,8 @@ def seed() -> None:
                         features_json=feats,
                     )
                 )
+            elif existing_plan.institution_tier is None and inst_tier is not None:
+                existing_plan.institution_tier = inst_tier
 
         # 2. Platform Super Admin
         super_admin = db.query(User).filter(User.email == "superadmin@eduvault.org").first()

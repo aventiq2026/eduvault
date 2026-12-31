@@ -33,6 +33,7 @@ class RegisterRequest(BaseModel):
     password: str = Field(min_length=8, max_length=128)
     full_name: str = Field(min_length=2, max_length=255)
     phone: str | None = None
+    country: str | None = Field(default=None, max_length=100)
     role: str = Field(default="student")
 
 
@@ -49,6 +50,7 @@ class RefreshRequest(BaseModel):
 class UpdateProfileRequest(BaseModel):
     full_name: str | None = None
     phone: str | None = None
+    country: str | None = Field(default=None, max_length=100)
     preferred_theme: str | None = Field(default=None, pattern="^(light|dark|system)$")
     preferred_locale: str | None = None
     notification_prefs: dict | None = None
@@ -89,6 +91,7 @@ def _serialize_user(db: Session, user: User) -> dict:
         "email": user.email,
         "full_name": user.full_name,
         "phone": user.phone,
+        "country": user.country,
         "role": user.role,
         "is_active": user.is_active,
         "mfa_enabled": user.mfa_enabled,
@@ -122,7 +125,8 @@ def register(payload: RegisterRequest, request: Request, db: Session = Depends(g
         email=email,
         password_hash=hash_password(payload.password),
         full_name=payload.full_name.strip(),
-        phone=payload.phone,
+        phone=payload.phone.strip() if payload.phone else None,
+        country=payload.country.strip() if payload.country else None,
         role=role,
     )
     db.add(user)
@@ -289,7 +293,9 @@ def update_me(
     if payload.full_name is not None:
         current_user.full_name = payload.full_name.strip()
     if payload.phone is not None:
-        current_user.phone = payload.phone.strip()
+        current_user.phone = payload.phone.strip() or None
+    if payload.country is not None:
+        current_user.country = payload.country.strip() or None
     if payload.preferred_theme is not None:
         current_user.preferred_theme = payload.preferred_theme
     if payload.preferred_locale is not None:

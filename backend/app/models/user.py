@@ -13,6 +13,7 @@ class User(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
     full_name: Mapped[str] = mapped_column(String(255), nullable=False)
     phone: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    country: Mapped[str | None] = mapped_column(String(100), nullable=True)
     # Platform-level role: super_admin, finance_officer, support_officer, security_admin,
     # institution_admin, lecturer, exam_officer, registrar, student, parent, employer, verifying_org
     role: Mapped[str] = mapped_column(String(50), default="student", index=True, nullable=False)

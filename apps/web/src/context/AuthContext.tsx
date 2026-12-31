@@ -13,6 +13,7 @@ export interface AuthUser {
   email: string;
   full_name: string;
   phone?: string;
+  country?: string;
   role: string;
   mfa_enabled: boolean;
   preferred_theme: 'light' | 'dark' | 'system';
@@ -24,7 +25,7 @@ interface AuthContextValue {
   user: AuthUser | null;
   loading: boolean;
   login: (email: string, password: string, mfaCode?: string) => Promise<AuthUser>;
-  register: (data: { email: string; password: string; full_name: string; role: string }) => Promise<AuthUser>;
+  register: (data: { email: string; password: string; full_name: string; role: string; country?: string; phone?: string }) => Promise<AuthUser>;
   logout: () => Promise<void>;
   refreshUser: () => Promise<void>;
 }
@@ -66,7 +67,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return res.user;
   };
 
-  const register = async (data: { email: string; password: string; full_name: string; role: string }) => {
+  const register = async (data: { email: string; password: string; full_name: string; role: string; country?: string; phone?: string }) => {
     const res = await apiRequest<{ user: AuthUser; access_token: string; refresh_token: string }>('/auth/register', {
       method: 'POST',
       body: JSON.stringify(data),

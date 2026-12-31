@@ -51,14 +51,16 @@ class PaymentGatewayService:
 
     # ------------------------------------------------------------------ routing
     def select_provider(self, country: str | None = None, preferred: str | None = None) -> str:
-        if preferred and preferred.lower() in self.SUPPORTED_PROVIDERS:
-            return preferred.lower()
         c = (country or "").strip().lower()
+        pref = (preferred or "").strip().lower()
+        # Paystack for supported African markets; Flutterwave everywhere else (Stripe disabled when unconfigured/unsupported)
+        if pref in {"paystack", "flutterwave"}:
+            return pref
+        if pref == "stripe" and self.has_live_key("stripe") and c not in {"nigeria", "ng"}:
+            return "stripe"
         if c in self.PAYSTACK_COUNTRIES:
             return "paystack"
-        if c in self.FLUTTERWAVE_COUNTRIES:
-            return "flutterwave"
-        return "stripe"
+        return "flutterwave"
 
     def has_live_key(self, provider: str) -> bool:
         return bool(self._secret_key(provider))
@@ -83,6 +85,7 @@ class PaymentGatewayService:
         customer_email: str,
         purpose: str,
         metadata: dict[str, Any],
+        split_config: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         provider = provider.lower()
         if provider not in self.SUPPORTED_PROVIDERS:
@@ -90,6 +93,25 @@ class PaymentGatewayService:
         currency = currency.upper()
         ref = f"EDV-{provider[:3].upper()}-{secrets.token_hex(8).upper()}"
         callback_url = f"{settings.FRONTEND_URL}/billing/checkout?provider={provider}&ref={ref}"
+
+        split_summary: dict[str, Any] | None = None
+        if split_config:
+            fee_pct = max(0.0, min(50.0, float(split_config.get("platform_fee_percent", settings.DEFAULT_TRANSCRIPT_PLATFORM_FEE_PERCENT))))
+            platform_fee = round(amount * (fee_pct / 100.0), 2)
+            school_share = round(amount - platform_fee, 2)
+            sub_id = (
+                split_config.get("paystack_subaccount_code")
+                if provider == "paystack"
+                else split_config.get("flutterwave_subaccount_id")
+                if provider == "flutterwave"
+                else None
+            )
+            split_summary = {
+                "platform_fee_percent": fee_pct,
+                "platform_fee_amount": platform_fee,
+                "institution_share_amount": school_share,
+                "subaccount_id": sub_id,
+            }
 
         base = {
             "provider": provider,
@@ -99,6 +121,7 @@ class PaymentGatewayService:
             "customer_email": customer_email,
             "purpose": purpose,
             "provider_session_id": None,
+            "split": split_summary,
         }
 
         if not self.has_live_key(provider):
@@ -107,26 +130,30 @@ class PaymentGatewayService:
             return {**base, "checkout_url": callback_url, "mode": "sandbox"}
 
         if provider == "paystack":
-            data = self._paystack_initialize(ref, amount, currency, customer_email, callback_url, metadata)
+            data = self._paystack_initialize(ref, amount, currency, customer_email, callback_url, metadata, split_summary)
             return {**base, "checkout_url": data["authorization_url"], "mode": "live"}
         if provider == "flutterwave":
-            data = self._flutterwave_initialize(ref, amount, currency, customer_email, callback_url, purpose, metadata)
+            data = self._flutterwave_initialize(ref, amount, currency, customer_email, callback_url, purpose, metadata, split_summary)
             return {**base, "checkout_url": data["link"], "mode": "live"}
         data = self._stripe_initialize(ref, amount, currency, customer_email, callback_url, purpose)
         return {**base, "checkout_url": data["url"], "provider_session_id": data["id"], "mode": "live"}
 
-    def _paystack_initialize(self, ref, amount, currency, email, callback_url, metadata) -> dict:
+    def _paystack_initialize(self, ref, amount, currency, email, callback_url, metadata, split_summary=None) -> dict:
+        payload: dict[str, Any] = {
+            "email": email,
+            "amount": to_minor_units(amount, currency),
+            "currency": currency,
+            "reference": ref,
+            "callback_url": callback_url,
+            "metadata": metadata,
+        }
+        if split_summary and split_summary.get("subaccount_id"):
+            payload["subaccount"] = split_summary["subaccount_id"]
+            payload["transaction_charge"] = to_minor_units(split_summary["platform_fee_amount"], currency)
         resp = httpx.post(
             "https://api.paystack.co/transaction/initialize",
             headers={"Authorization": f"Bearer {settings.PAYSTACK_SECRET_KEY}"},
-            json={
-                "email": email,
-                "amount": to_minor_units(amount, currency),
-                "currency": currency,
-                "reference": ref,
-                "callback_url": callback_url,
-                "metadata": metadata,
-            },
+            json=payload,
             timeout=20,
         )
         body = resp.json()
@@ -134,19 +161,28 @@ class PaymentGatewayService:
             raise PaymentProviderError(body.get("message", "Paystack initialization failed"))
         return body["data"]
 
-    def _flutterwave_initialize(self, ref, amount, currency, email, callback_url, purpose, metadata) -> dict:
+    def _flutterwave_initialize(self, ref, amount, currency, email, callback_url, purpose, metadata, split_summary=None) -> dict:
+        payload: dict[str, Any] = {
+            "tx_ref": ref,
+            "amount": amount,
+            "currency": currency,
+            "redirect_url": callback_url,
+            "customer": {"email": email},
+            "customizations": {"title": settings.APP_NAME, "description": purpose},
+            "meta": metadata,
+        }
+        if split_summary and split_summary.get("subaccount_id"):
+            payload["subaccounts"] = [
+                {
+                    "id": split_summary["subaccount_id"],
+                    "transaction_charge_type": "percentage",
+                    "transaction_charge": split_summary["platform_fee_percent"],
+                }
+            ]
         resp = httpx.post(
             "https://api.flutterwave.com/v3/payments",
             headers={"Authorization": f"Bearer {settings.FLUTTERWAVE_SECRET_KEY}"},
-            json={
-                "tx_ref": ref,
-                "amount": amount,
-                "currency": currency,
-                "redirect_url": callback_url,
-                "customer": {"email": email},
-                "customizations": {"title": settings.APP_NAME, "description": purpose},
-                "meta": metadata,
-            },
+            json=payload,
             timeout=20,
         )
         body = resp.json()

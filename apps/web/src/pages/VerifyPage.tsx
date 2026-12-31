@@ -79,7 +79,7 @@ export function VerifyPage() {
               type="text"
               value={code}
               onChange={(e) => setCode(e.target.value)}
-              placeholder="Enter Verification Code (e.g. VRF-8A4C9D1E2F)"
+              placeholder="Enter Verification Code or Graduate PIN (e.g. VRF-... or EDV-PIN-...)"
               className="input flex-1 uppercase font-mono"
             />
             <button type="submit" disabled={loading} className="btn-primary shrink-0">

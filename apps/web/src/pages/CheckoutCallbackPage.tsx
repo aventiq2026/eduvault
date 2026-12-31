@@ -7,7 +7,7 @@ import { apiRequest } from '../lib/api';
 
 export function CheckoutCallbackPage() {
   const [params] = useSearchParams();
-  const provider = params.get('provider') || 'stripe';
+  const provider = params.get('provider') || 'flutterwave';
   const ref = params.get('ref') || '';
   const [payment, setPayment] = useState<any | null>(null);
   const [loading, setLoading] = useState(false);

@@ -1,6 +1,8 @@
+import hmac
 import json
 import secrets
 from datetime import datetime, timedelta, timezone
+import httpx
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
@@ -27,6 +29,7 @@ class PlanCreate(BaseModel):
     code: str = Field(min_length=2, max_length=60)
     name: str
     target_type: str = Field(pattern="^(institution|student|employer)$")
+    institution_tier: str | None = Field(default=None, pattern="^(secondary|higher_ed)$")
     billing_interval: str = Field(default="monthly", pattern="^(monthly|yearly|pay_as_you_go)$")
     price_amount: float = Field(ge=0)
     currency: str = "USD"
@@ -55,9 +58,18 @@ class SettingUpdate(BaseModel):
     value_json: dict
 
 
+def _resolve_institution_tier(category: str | None) -> str:
+    c = (category or "").strip().lower()
+    if any(k in c for k in ("secondary", "high school", "primary", "k-12", "k12")):
+        return "secondary"
+    return "higher_ed"
+
+
 @router.get("/billing/plans")
 def list_plans(
     target_type: str | None = None,
+    institution_category: str | None = None,
+    institution_tier: str | None = None,
     country: str | None = None,
     currency: str | None = None,
     db: Session = Depends(get_db),
@@ -65,6 +77,9 @@ def list_plans(
     q = db.query(SubscriptionPlan).filter(SubscriptionPlan.is_active.is_(True))
     if target_type:
         q = q.filter(SubscriptionPlan.target_type == target_type)
+    resolved_tier = institution_tier or (_resolve_institution_tier(institution_category) if institution_category else None)
+    if resolved_tier:
+        q = q.filter((SubscriptionPlan.institution_tier == resolved_tier) | (SubscriptionPlan.institution_tier.is_(None)))
     out = []
     for p in q.order_by(SubscriptionPlan.price_amount.asc()).all():
         base = {
@@ -72,6 +87,7 @@ def list_plans(
             "code": p.code,
             "name": p.name,
             "target_type": p.target_type,
+            "institution_tier": p.institution_tier,
             "billing_interval": p.billing_interval,
             "price_amount": p.price_amount,
             "currency": p.currency,
@@ -95,6 +111,7 @@ def create_plan(
         code=payload.code.lower().strip(),
         name=payload.name.strip(),
         target_type=payload.target_type,
+        institution_tier=payload.institution_tier,
         billing_interval=payload.billing_interval,
         price_amount=payload.price_amount,
         currency=payload.currency.upper(),
@@ -122,6 +139,13 @@ def initialize_checkout(
         if not payload.institution_id:
             raise HTTPException(status_code=400, detail="institution_id is required for institutional plans.")
         assert_institution_access(db, user, payload.institution_id, allowed_roles={"institution_admin"})
+        if plan.institution_tier:
+            inst = db.get(Institution, payload.institution_id)
+            if inst and _resolve_institution_tier(inst.category) != plan.institution_tier:
+                raise HTTPException(
+                    status_code=403,
+                    detail=f"Plan '{plan.name}' is only available for {plan.institution_tier} institutions.",
+                )
     if plan.target_type == "employer":
         if not payload.organization_id:
             raise HTTPException(status_code=400, detail="organization_id is required for employer plans.")
@@ -129,10 +153,11 @@ def initialize_checkout(
         if not org or (org.owner_user_id != user.id and user.role != "super_admin"):
             raise HTTPException(status_code=403, detail="You do not manage this organization.")
 
+    country = payload.country or user.country
     checkout_amount = plan.price_amount
     checkout_currency = plan.currency
-    if payload.localize_currency and payload.country:
-        target_curr = currency_for_country(payload.country)
+    if payload.localize_currency and country:
+        target_curr = currency_for_country(country)
         if target_curr != plan.currency.upper():
             checkout_amount, _ = localize_usd_amount(plan.price_amount, target_curr)
             checkout_currency = target_curr
@@ -144,11 +169,239 @@ def initialize_checkout(
         currency=checkout_currency,
         purpose=f"Subscription: {plan.name}",
         metadata={"plan_id": plan.id, "plan_code": plan.code},
-        country=payload.country,
+        country=country,
         provider=payload.provider,
         institution_id=payload.institution_id,
         organization_id=payload.organization_id,
     )
+
+
+def _verify_revenuecat_auth(authorization: str | None) -> bool:
+    expected = (settings.REVENUECAT_WEBHOOK_SECRET or "").strip()
+    if not expected:
+        return settings.APP_ENV.lower() != "production"
+    token = (authorization or "").strip()
+    if token.lower().startswith("bearer "):
+        token = token[7:].strip()
+    return hmac.compare_digest(token, expected)
+
+
+def _ms_to_dt(ms: int | float | None, fallback: datetime) -> datetime:
+    if not ms:
+        return fallback
+    return datetime.fromtimestamp(float(ms) / 1000.0, tz=timezone.utc)
+
+
+@router.post("/billing/webhooks/revenuecat")
+async def revenuecat_webhook(
+    request: Request,
+    authorization: str | None = Header(default=None, alias="Authorization"),
+    db: Session = Depends(get_db),
+):
+    """Receive and verify RevenueCat mobile IAP webhook events (Apple App Store / Google Play)."""
+    if not _verify_revenuecat_auth(authorization):
+        raise HTTPException(status_code=401, detail="Invalid RevenueCat webhook authorization.")
+
+    try:
+        body = await request.json()
+    except Exception:
+        raise HTTPException(status_code=400, detail="Malformed RevenueCat webhook payload.")
+
+    event = body.get("event") if isinstance(body, dict) else None
+    if not isinstance(event, dict):
+        raise HTTPException(status_code=400, detail="Missing RevenueCat event object.")
+
+    event_type = str(event.get("type") or "").upper()
+    if event_type == "TEST":
+        return {"status": "ok", "event": "TEST"}
+
+    app_user_id = event.get("app_user_id") or event.get("original_app_user_id")
+    aliases = event.get("aliases") or []
+    user = db.get(User, str(app_user_id)) if app_user_id else None
+    if not user and isinstance(aliases, list):
+        for alias in aliases:
+            candidate = db.get(User, str(alias))
+            if candidate:
+                user = candidate
+                break
+
+    if not user:
+        return {"status": "ignored", "reason": "user_not_found"}
+
+    product_id = str(event.get("product_id") or "").strip()
+    tx_id = str(event.get("transaction_id") or event.get("id") or f"RC-{secrets.token_hex(8).upper()}")
+    orig_tx_id = str(event.get("original_transaction_id") or tx_id)
+    now = datetime.now(timezone.utc)
+    purchased_at = _ms_to_dt(event.get("purchased_at_ms"), now)
+    expires_at = _ms_to_dt(event.get("expiration_at_ms"), purchased_at + timedelta(days=30))
+
+    plan = db.query(SubscriptionPlan).filter(SubscriptionPlan.code == product_id).first() if product_id else None
+
+    if event_type in {"INITIAL_PURCHASE", "RENEWAL", "NON_RENEWING_PURCHASE", "UNCANCELLATION", "PRODUCT_CHANGE"}:
+        existing_payment = db.query(Payment).filter(Payment.provider_reference == tx_id).first()
+        if existing_payment:
+            return {"status": existing_payment.status, "invoice_number": existing_payment.invoice_number}
+
+        amount = float(event.get("price_in_purchased_currency") or event.get("price") or (plan.price_amount if plan else 0.0))
+        currency = str(event.get("currency") or (plan.currency if plan else "USD")).upper()
+        invoice_no = f"INV-RC-{now.strftime('%Y%m%d')}-{secrets.token_hex(4).upper()}"
+
+        sub_id: str | None = None
+        if plan and event_type != "NON_RENEWING_PURCHASE":
+            sub = (
+                db.query(Subscription)
+                .filter(
+                    Subscription.user_id == user.id,
+                    Subscription.provider == "revenuecat",
+                    Subscription.provider_sub_id == orig_tx_id,
+                )
+                .first()
+            )
+            if sub:
+                sub.plan_id = plan.id
+                sub.status = "active"
+                sub.current_period_end = expires_at
+            else:
+                sub = Subscription(
+                    plan_id=plan.id,
+                    user_id=user.id,
+                    status="active",
+                    current_period_start=purchased_at,
+                    current_period_end=expires_at,
+                    provider="revenuecat",
+                    provider_sub_id=orig_tx_id,
+                )
+                db.add(sub)
+                db.flush()
+            sub_id = sub.id
+
+        payment = Payment(
+            subscription_id=sub_id,
+            user_id=user.id,
+            amount=amount,
+            currency=currency,
+            provider="revenuecat",
+            provider_reference=tx_id,
+            status="succeeded",
+            purpose=f"Mobile IAP: {plan.name if plan else product_id or 'Subscription'}",
+            invoice_number=invoice_no,
+            metadata_json={
+                "event_type": event_type,
+                "product_id": product_id,
+                "store": event.get("store"),
+                "environment": event.get("environment"),
+                "original_transaction_id": orig_tx_id,
+            },
+            paid_at=purchased_at,
+        )
+        db.add(payment)
+        record_audit_log(
+            db,
+            action="payment.revenuecat_settled",
+            resource_type="payment",
+            resource_id=tx_id,
+            actor_user_id=user.id,
+            details={"event_type": event_type, "product_id": product_id, "amount": amount, "currency": currency},
+        )
+        db.commit()
+        return {"status": payment.status, "invoice_number": payment.invoice_number}
+
+    if event_type in {"EXPIRATION", "CANCELLATION", "BILLING_ISSUE"}:
+        new_status = "past_due" if event_type == "BILLING_ISSUE" else "cancelled"
+        subs = (
+            db.query(Subscription)
+            .filter(
+                Subscription.user_id == user.id,
+                Subscription.provider == "revenuecat",
+                Subscription.provider_sub_id == orig_tx_id,
+            )
+            .all()
+        )
+        for sub in subs:
+            if event_type == "EXPIRATION" or event.get("cancel_reason") == "CUSTOMER_SUPPORT":
+                sub.status = "cancelled"
+            elif event_type == "BILLING_ISSUE":
+                sub.status = "past_due"
+            elif new_status == "cancelled" and sub.current_period_end <= now:
+                sub.status = "cancelled"
+        db.commit()
+        return {"status": "updated", "event": event_type}
+
+    return {"status": "ignored", "event": event_type}
+
+
+@router.post("/billing/revenuecat/sync")
+def sync_revenuecat_entitlements(
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Server-side sync with RevenueCat REST API v1 for the authenticated user."""
+    if settings.REVENUECAT_API_KEY.strip():
+        try:
+            resp = httpx.get(
+                f"https://api.revenuecat.com/v1/subscribers/{user.id}",
+                headers={"Authorization": f"Bearer {settings.REVENUECAT_API_KEY.strip()}"},
+                timeout=15,
+            )
+            if resp.status_code == 200:
+                subscriber = (resp.json() or {}).get("subscriber", {})
+                rc_subs = subscriber.get("subscriptions") or {}
+                now = datetime.now(timezone.utc)
+                for product_id, info in rc_subs.items():
+                    exp_raw = info.get("expires_date")
+                    if not exp_raw:
+                        continue
+                    exp_dt = datetime.fromisoformat(exp_raw.replace("Z", "+00:00"))
+                    plan = db.query(SubscriptionPlan).filter(SubscriptionPlan.code == product_id).first()
+                    if not plan:
+                        continue
+                    existing = (
+                        db.query(Subscription)
+                        .filter(
+                            Subscription.user_id == user.id,
+                            Subscription.plan_id == plan.id,
+                            Subscription.provider == "revenuecat",
+                        )
+                        .first()
+                    )
+                    sub_status = "active" if exp_dt > now else "cancelled"
+                    if existing:
+                        existing.status = sub_status
+                        existing.current_period_end = exp_dt
+                    elif exp_dt > now:
+                        db.add(
+                            Subscription(
+                                plan_id=plan.id,
+                                user_id=user.id,
+                                status="active",
+                                current_period_start=now,
+                                current_period_end=exp_dt,
+                                provider="revenuecat",
+                                provider_sub_id=info.get("store_transaction_id") or product_id,
+                            )
+                        )
+                db.commit()
+        except Exception:
+            pass
+
+    active_subs = (
+        db.query(Subscription)
+        .filter(Subscription.user_id == user.id, Subscription.status == "active")
+        .order_by(Subscription.current_period_end.desc())
+        .all()
+    )
+    return {
+        "active_subscriptions": [
+            {
+                "id": s.id,
+                "plan_id": s.plan_id,
+                "provider": s.provider,
+                "status": s.status,
+                "current_period_end": s.current_period_end.isoformat() if s.current_period_end else None,
+            }
+            for s in active_subs
+        ]
+    }
 
 
 @router.post("/billing/webhooks/{provider}")

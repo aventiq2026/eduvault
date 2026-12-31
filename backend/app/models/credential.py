@@ -122,3 +122,30 @@ class VerificationRequest(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     report_json: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
     verified_by: Mapped[str | None] = mapped_column(String(36), nullable=True)
     verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class StudentVerificationPin(Base, UUIDPrimaryKeyMixin, TimestampMixin):
+    __tablename__ = "student_verification_pins"
+
+    user_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("users.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    student_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("students.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    institution_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("institutions.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    credential_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("credentials.id", ondelete="SET NULL"), nullable=True
+    )
+    pin_code: Mapped[str] = mapped_column(String(40), unique=True, index=True, nullable=False)
+    purpose: Mapped[str] = mapped_column(String(120), default="Employer / School Quick Verification", nullable=False)
+    max_uses: Mapped[int] = mapped_column(Integer, default=5, nullable=False)
+    uses_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    fee_amount: Mapped[float] = mapped_column(Float, default=5.0, nullable=False)
+    currency: Mapped[str] = mapped_column(String(10), default="USD", nullable=False)
+    payment_status: Mapped[str] = mapped_column(String(30), default="pending", index=True, nullable=False)
+    payment_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

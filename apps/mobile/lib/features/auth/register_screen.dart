@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import '../../core/data/world_countries.dart';
 import '../../core/network/api_client.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/brand_logo.dart';
+import '../../core/widgets/country_picker_sheet.dart';
 import '../../core/widgets/theme_toggle_button.dart';
 
 class RegisterScreen extends ConsumerStatefulWidget {
@@ -19,6 +21,8 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
   final _phoneCtrl = TextEditingController();
   final _passCtrl = TextEditingController();
   String _role = 'student';
+  WorldCountry _selectedCountry = getCountryByName('United Kingdom');
+  WorldCountry _selectedDialCountry = getCountryByName('United Kingdom');
   bool _loading = false;
   bool _obscure = true;
   String? _error;
@@ -42,10 +46,13 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
       _error = null;
     });
     try {
+      final localPhone = _phoneCtrl.text.trim();
+      final fullPhone = localPhone.isEmpty ? null : '${_selectedDialCountry.dialCode} $localPhone';
       final res = await ref.read(dioProvider).post('/auth/register', data: {
         'full_name': _nameCtrl.text.trim(),
         'email': _emailCtrl.text.trim(),
-        'phone': _phoneCtrl.text.trim().isEmpty ? null : _phoneCtrl.text.trim(),
+        'country': _selectedCountry.name,
+        'phone': fullPhone,
         'password': _passCtrl.text,
         'role': _role,
       });
@@ -110,10 +117,69 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                 decoration: const InputDecoration(labelText: 'Email Address'),
               ),
               const SizedBox(height: 14),
-              TextField(
-                controller: _phoneCtrl,
-                keyboardType: TextInputType.phone,
-                decoration: const InputDecoration(labelText: 'Phone Number (Optional)'),
+              InkWell(
+                borderRadius: BorderRadius.circular(12),
+                onTap: () async {
+                  final picked = await showWorldCountryPicker(
+                    context,
+                    title: 'Select Country / Jurisdiction',
+                    selected: _selectedCountry,
+                  );
+                  if (picked != null) {
+                    setState(() {
+                      _selectedCountry = picked;
+                      _selectedDialCountry = picked;
+                    });
+                  }
+                },
+                child: InputDecorator(
+                  decoration: const InputDecoration(
+                    labelText: 'Country / Jurisdiction',
+                    suffixIcon: Icon(Icons.arrow_drop_down),
+                  ),
+                  child: Text('${_selectedCountry.name} (${_selectedCountry.code})'),
+                ),
+              ),
+              const SizedBox(height: 14),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  SizedBox(
+                    width: 132,
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(12),
+                      onTap: () async {
+                        final picked = await showWorldCountryPicker(
+                          context,
+                          title: 'Select Country Dial Code',
+                          selected: _selectedDialCountry,
+                          showDialCode: true,
+                        );
+                        if (picked != null) {
+                          setState(() => _selectedDialCountry = picked);
+                        }
+                      },
+                      child: InputDecorator(
+                        decoration: const InputDecoration(
+                          labelText: 'Code',
+                          suffixIcon: Icon(Icons.arrow_drop_down),
+                        ),
+                        child: Text(
+                          '${_selectedDialCountry.dialCode} (${_selectedDialCountry.code})',
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: TextField(
+                      controller: _phoneCtrl,
+                      keyboardType: TextInputType.phone,
+                      decoration: const InputDecoration(labelText: 'Phone Number (Optional)'),
+                    ),
+                  ),
+                ],
               ),
               const SizedBox(height: 14),
               TextField(

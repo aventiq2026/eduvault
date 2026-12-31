@@ -319,15 +319,31 @@ def confirm_student_record_claim(
     }
 
 
+def _is_registrar_or_admin(db: Session, user: User, institution_id: str) -> bool:
+    if user.role == "super_admin":
+        return True
+    mem = (
+        db.query(InstitutionMembership)
+        .filter(
+            InstitutionMembership.user_id == user.id,
+            InstitutionMembership.institution_id == institution_id,
+            InstitutionMembership.is_active.is_(True),
+            InstitutionMembership.role.in_(["institution_admin", "registrar"]),
+        )
+        .first()
+    )
+    return mem is not None
+
+
 @router.post("/student/guardians/invite", status_code=status.HTTP_201_CREATED)
 def invite_guardian(
     payload: GuardianInviteCreate,
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    stu = db.query(Student).filter(Student.id == payload.student_id, Student.user_id == user.id).first()
-    if not stu:
-        raise HTTPException(status_code=403, detail="You can only authorize guardians for your own student profile.")
+    stu = db.get(Student, payload.student_id)
+    if not stu or (stu.user_id != user.id and not _is_registrar_or_admin(db, user, stu.institution_id)):
+        raise HTTPException(status_code=403, detail="Only the student or their institution Registrar/Admin can authorize a guardian.")
 
     code = f"GRD-{secrets.token_hex(4).upper()}"
     link = GuardianLink(
@@ -389,8 +405,22 @@ def revoke_guardian(link_id: str, user: User = Depends(get_current_user), db: Se
     if not lnk:
         raise HTTPException(status_code=404, detail="Guardian link not found.")
     stu = db.get(Student, lnk.student_id)
-    if not stu or (stu.user_id != user.id and lnk.guardian_user_id != user.id):
+    if not stu:
+        raise HTTPException(status_code=404, detail="Student record not found.")
+
+    is_staff = _is_registrar_or_admin(db, user, stu.institution_id)
+    is_guardian = lnk.guardian_user_id == user.id
+    is_student = stu.user_id == user.id
+
+    if not (is_staff or is_guardian or is_student):
         raise HTTPException(status_code=403, detail="Not authorized to revoke this guardian link.")
+
+    if is_student and not (is_staff or is_guardian):
+        if lnk.status == "active" and stu.status != "graduated":
+            raise HTTPException(
+                status_code=403,
+                detail="Enrolled students cannot revoke an active parent or sponsor link. Contact your institution Registrar or wait until graduation.",
+            )
     lnk.status = "revoked"
     lnk.revoked_at = datetime.now(timezone.utc)
     record_audit_log(
@@ -453,9 +483,18 @@ def update_guardian_permissions(
     if not lnk:
         raise HTTPException(status_code=404, detail="Guardian link not found.")
     stu = db.get(Student, lnk.student_id)
-    if not stu or stu.user_id != user.id:
-        raise HTTPException(status_code=403, detail="Only the student may update guardian permissions.")
-    for field, val in payload.model_dump(exclude_unset=True).items():
+    if not stu:
+        raise HTTPException(status_code=404, detail="Student record not found.")
+    is_staff = _is_registrar_or_admin(db, user, stu.institution_id)
+    if stu.user_id != user.id and not is_staff:
+        raise HTTPException(status_code=403, detail="Only the institution Registrar/Admin or a graduated student may update guardian permissions.")
+    updates = payload.model_dump(exclude_unset=True)
+    if not is_staff and stu.status != "graduated" and any(val is False for val in updates.values()):
+        raise HTTPException(
+            status_code=403,
+            detail="Enrolled students cannot restrict parent or sponsor visibility. Contact your institution Registrar or wait until graduation.",
+        )
+    for field, val in updates.items():
         setattr(lnk, field, val)
     record_audit_log(
         db,

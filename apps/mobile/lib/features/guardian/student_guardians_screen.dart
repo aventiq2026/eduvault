@@ -68,7 +68,7 @@ class _StudentGuardiansScreenState extends ConsumerState<StudentGuardiansScreen>
         'relationship': relCtrl.text.trim().isEmpty ? 'Parent' : relCtrl.text.trim(),
       });
       if (mounted) {
-        setState(() => _lastInviteCode = res.data['invitation_code'] as String?);
+        setState(() => _lastInviteCode = (res.data['invite_code'] ?? res.data['invitation_code']) as String?);
       }
       await _load();
     } catch (e) {

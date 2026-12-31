@@ -114,7 +114,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
               const SizedBox(height: 22),
               SegmentedButton<String>(
                 segments: const [
-                  ButtonSegment(value: 'student', icon: Icon(Icons.school), label: Text('Student')),
+                  ButtonSegment(value: 'student', icon: Icon(Icons.school), label: Text('Student / Graduate')),
                   ButtonSegment(value: 'parent', icon: Icon(Icons.family_restroom), label: Text('Parent / Guardian')),
                 ],
                 selected: {_role},

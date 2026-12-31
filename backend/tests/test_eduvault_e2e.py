@@ -218,13 +218,16 @@ def test_full_academic_lifecycle_tenant_isolation_and_verification(client):
     assert len(wards) == 1
     assert wards[0]["summary"]["cgpa"] == 4.0
 
-    # Guardian permission flags enforced: disable can_view_results -> periods hidden
+    # Enrolled student cannot revoke or restrict an active parent/sponsor link; Institution Admin/Registrar can
     link_id = wards[0]["link_id"]
-    client.patch(f"/api/v1/student/guardians/{link_id}", json={"can_view_results": False}, headers=stu_hdr)
+    assert client.patch(f"/api/v1/student/guardians/{link_id}", json={"can_view_results": False}, headers=stu_hdr).status_code == 403
+    assert client.delete(f"/api/v1/student/guardians/{link_id}", headers=stu_hdr).status_code == 403
+
+    assert client.patch(f"/api/v1/student/guardians/{link_id}", json={"can_view_results": False}, headers=hdr_a).status_code == 200
     restricted_wards = client.get("/api/v1/guardian/wards", headers=par_hdr).json()
     assert restricted_wards[0]["periods"] == []
     assert restricted_wards[0]["summary"]["restricted"] is True
-    client.patch(f"/api/v1/student/guardians/{link_id}", json={"can_view_results": True}, headers=stu_hdr)
+    assert client.patch(f"/api/v1/student/guardians/{link_id}", json={"can_view_results": True}, headers=hdr_a).status_code == 200
 
     # Lecturer course-assignment restriction: unassigned lecturer gets 403
     lec_add = client.post(

@@ -547,7 +547,7 @@ export function StudentDashboard() {
                   </div>
                 ))}
               </div>
-              {activeProfile?.status === 'graduated' && (
+              {activeProfile?.student?.status === 'graduated' && (
                 <div className="card p-6 space-y-4">
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div>
@@ -565,7 +565,7 @@ export function StudentDashboard() {
                           const res = await apiRequest('/student/verification-pins/purchase', {
                             method: 'POST',
                             body: JSON.stringify({
-                              student_id: activeProfile.id,
+                              student_id: activeProfile.student.id,
                               max_uses: 5,
                             }),
                           });
@@ -640,82 +640,31 @@ export function StudentDashboard() {
                     </div>
                     <div className="flex items-center gap-2">
                       <StatusBadge status={g.status} />
-                      {g.status !== 'revoked' && (
+                      {g.status !== 'revoked' && (g.status === 'pending' || activeProfile?.student?.status === 'graduated') ? (
                         <button
                           type="button"
                           onClick={async () => {
-                            await apiRequest(`/student/guardians/${g.id}`, { method: 'DELETE' });
-                            qc.invalidateQueries({ queryKey: ['student-guardians'] });
-                            notify('Guardian access revoked.');
+                            try {
+                              await apiRequest(`/student/guardians/${g.id}`, { method: 'DELETE' });
+                              qc.invalidateQueries({ queryKey: ['student-guardians'] });
+                              notify('Guardian access revoked.');
+                            } catch (err: any) {
+                              notify(err?.message || 'Unable to revoke guardian link.');
+                            }
                           }}
                           className="btn-secondary text-xs text-rose-600"
                         >
-                          Revoke
+                          {g.status === 'pending' ? 'Cancel Invite' : 'Revoke'}
                         </button>
+                      ) : (
+                        g.status === 'active' && (
+                          <span className="text-[11px] font-medium text-slate-400">Protected while enrolled</span>
+                        )
                       )}
                     </div>
                   </div>
                 ))}
               </div>
-              {activeProfile?.status === 'graduated' && (
-                <div className="card p-6 space-y-4">
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                    <div>
-                      <h3 className="font-bold text-slate-900 dark:text-white">
-                        Graduated Quick-Check Verification PINs (e-PIN)
-                      </h3>
-                      <p className="text-xs text-slate-500">
-                        Buy a 5-use verification PIN to share with employers or schools for instant verification on the Verify portal.
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        try {
-                          const res = await apiRequest('/student/verification-pins/purchase', {
-                            method: 'POST',
-                            body: JSON.stringify({
-                              student_id: activeProfile.id,
-                              max_uses: 5,
-                            }),
-                          });
-                          qc.invalidateQueries({ queryKey: ['student-verification-pins'] });
-                          if (res.mode === 'live' && res.checkout_url) {
-                            window.location.href = res.checkout_url;
-                          } else {
-                            navigate(`/billing/checkout?provider=${res.provider}&ref=${res.provider_reference}`);
-                          }
-                        } catch (err: any) {
-                          notify(err.message);
-                        }
-                      }}
-                      className="btn-primary text-xs"
-                    >
-                      Buy Verification PIN (5 Uses)
-                    </button>
-                  </div>
-                  {(pinData?.pins || []).length === 0 ? (
-                    <p className="text-xs text-slate-500">No verification PINs purchased yet.</p>
-                  ) : (
-                    <div className="space-y-2">
-                      {(pinData?.pins || []).map((pin: any) => (
-                        <div
-                          key={pin.id}
-                          className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200 dark:border-slate-800 p-3 text-sm"
-                        >
-                          <div>
-                            <p className="font-mono font-bold text-royal-600 dark:text-royal-400">{pin.pin_code}</p>
-                            <p className="text-xs text-slate-500">
-                              Uses: {pin.uses_count} / {pin.max_uses} ({pin.remaining_uses} left) • {pin.currency} {pin.fee_amount}
-                            </p>
-                          </div>
-                          <StatusBadge status={pin.is_active ? 'paid' : 'pending'} />
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              )}
             </div>
           )}
 

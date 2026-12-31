@@ -235,7 +235,14 @@ async def revenuecat_webhook(
     purchased_at = _ms_to_dt(event.get("purchased_at_ms"), now)
     expires_at = _ms_to_dt(event.get("expiration_at_ms"), purchased_at + timedelta(days=30))
 
-    plan = db.query(SubscriptionPlan).filter(SubscriptionPlan.code == product_id).first() if product_id else None
+    base_code = product_id.split(":", 1)[0].strip() if product_id else ""
+    plan = (
+        db.query(SubscriptionPlan)
+        .filter(SubscriptionPlan.code.in_([c for c in {product_id, base_code} if c]))
+        .first()
+        if product_id
+        else None
+    )
 
     if event_type in {"INITIAL_PURCHASE", "RENEWAL", "NON_RENEWING_PURCHASE", "UNCANCELLATION", "PRODUCT_CHANGE"}:
         existing_payment = db.query(Payment).filter(Payment.provider_reference == tx_id).first()
@@ -352,7 +359,12 @@ def sync_revenuecat_entitlements(
                     if not exp_raw:
                         continue
                     exp_dt = datetime.fromisoformat(exp_raw.replace("Z", "+00:00"))
-                    plan = db.query(SubscriptionPlan).filter(SubscriptionPlan.code == product_id).first()
+                    base_code = product_id.split(":", 1)[0].strip()
+                    plan = (
+                        db.query(SubscriptionPlan)
+                        .filter(SubscriptionPlan.code.in_([c for c in {product_id, base_code} if c]))
+                        .first()
+                    )
                     if not plan:
                         continue
                     existing = (

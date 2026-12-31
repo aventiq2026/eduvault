@@ -192,7 +192,7 @@ export function LandingPage() {
       <footer className="mt-auto border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 py-10">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-sm text-slate-500 dark:text-slate-400">
           <div className="flex items-center gap-2 font-semibold text-slate-900 dark:text-white">
-            <ShieldCheck className="h-4 w-4 text-royal-600" /> EduRec Global Academic Records Platform
+            <img src="/favicon.png" alt="EduRec" className="h-4 w-4 rounded object-cover" /> EduRec Global Academic Records Platform
           </div>
           <div className="flex flex-wrap gap-5">
             <Link to="/about" className="hover:text-royal-600">About</Link>

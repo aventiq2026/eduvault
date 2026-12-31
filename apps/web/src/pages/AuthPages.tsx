@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Building2, CheckCircle2, KeyRound, MailCheck, ShieldCheck } from 'lucide-react';
+import { Building2, CheckCircle2, KeyRound, MailCheck } from 'lucide-react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { z } from 'zod';
 import { Navbar } from '../components/Navbar';
@@ -57,7 +57,7 @@ export function LoginPage() {
       <main className="flex-1 flex items-center justify-center px-4 py-12">
         <div className="card w-full max-w-md p-7">
           <div className="flex items-center gap-2 text-royal-600 dark:text-royal-400 font-bold text-sm mb-2">
-            <ShieldCheck className="h-5 w-5" /> Secure Sign In
+            <img src="/favicon.png" alt="EduRec" className="h-5 w-5 rounded object-cover" /> Secure Sign In
           </div>
           <h1 className="text-2xl font-extrabold text-slate-900 dark:text-white">Welcome back to EduRec</h1>
           <p className="mt-1 text-sm text-slate-500">Access your institutional, student, parent, or verification portal.</p>
